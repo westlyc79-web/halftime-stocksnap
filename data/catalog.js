@@ -1,0 +1,671 @@
+/**
+ * Product categories, Alcohol ABC/Vendor reference catalog, State ABC portals,
+ * starter restaurant inventory, and sample test photos for AI Scan.
+ */
+
+export const CATEGORIES = {
+  alcohol: {
+    id: 'alcohol',
+    label: 'Alcohol',
+    shortLabel: 'Alcohol',
+    color: '#b45309',
+    bg: '#fef3c7',
+    defaultUnit: 'bottle',
+    units: ['bottle', 'case', 'keg', 'can'],
+  },
+  produce: {
+    id: 'produce',
+    label: 'Produce',
+    shortLabel: 'Produce',
+    color: '#15803d',
+    bg: '#dcfce7',
+    defaultUnit: 'lb',
+    units: ['lb', 'kg', 'case', 'bunch', 'each'],
+  },
+  cleaning: {
+    id: 'cleaning',
+    label: 'Cleaning Supplies',
+    shortLabel: 'Cleaning',
+    color: '#0369a1',
+    bg: '#e0f2fe',
+    defaultUnit: 'bottle',
+    units: ['bottle', 'gallon', 'case', 'pack', 'box'],
+  },
+  stationery: {
+    id: 'stationery',
+    label: 'Stationery',
+    shortLabel: 'Stationery',
+    color: '#6d28d9',
+    bg: '#ede9fe',
+    defaultUnit: 'pack',
+    units: ['pack', 'roll', 'box', 'ream', 'each'],
+  },
+};
+
+export const CATEGORY_LIST = Object.values(CATEGORIES);
+
+export const STATE_ABC_PORTALS = [
+  {
+    code: 'VA',
+    name: 'Virginia ABC (VABC)',
+    searchUrl: (q) => `https://www.abc.virginia.gov/products/all-products?search=${encodeURIComponent(q)}`,
+    licenseNote: 'Control State — Virginia Alcoholic Beverage Control Authority',
+  },
+  {
+    code: 'NC',
+    name: 'North Carolina ABC',
+    searchUrl: (q) => `https://abc2.nc.gov/Pricing/PriceList?search=${encodeURIComponent(q)}`,
+    licenseNote: 'Control State — NC Alcoholic Beverage Control Commission',
+  },
+  {
+    code: 'PA',
+    name: 'Pennsylvania PLCB (FWGS)',
+    searchUrl: (q) => `https://www.finewineandgoodspirits.com/search?Ntt=${encodeURIComponent(q)}`,
+    licenseNote: 'Control State — Pennsylvania Liquor Control Board',
+  },
+  {
+    code: 'OH',
+    name: 'Ohio Liquor (OHLQ)',
+    searchUrl: (q) => `https://www.ohlq.com/search?query=${encodeURIComponent(q)}`,
+    licenseNote: 'Control State — Ohio Division of Liquor Control',
+  },
+  {
+    code: 'OR',
+    name: 'Oregon OLCC',
+    searchUrl: (q) => `https://www.oregonliquorsearch.com/home.do?search=${encodeURIComponent(q)}`,
+    licenseNote: 'Control State — Oregon Liquor & Cannabis Commission',
+  },
+  {
+    code: 'WA',
+    name: 'Washington WSLCB',
+    searchUrl: (q) => `https://lcb.wa.gov/search?keys=${encodeURIComponent(q)}`,
+    licenseNote: 'Washington State Liquor and Cannabis Board',
+  },
+  {
+    code: 'TX',
+    name: 'Texas TABC',
+    searchUrl: (q) => `https://www.tabc.texas.gov/search/?q=${encodeURIComponent(q)}`,
+    licenseNote: 'Three-Tier State — Texas Alcoholic Beverage Commission',
+  },
+  {
+    code: 'CA',
+    name: 'California ABC',
+    searchUrl: (q) => `https://www.abc.ca.gov/?s=${encodeURIComponent(q)}`,
+    licenseNote: 'California Department of Alcoholic Beverage Control',
+  },
+  {
+    code: 'NY',
+    name: 'New York SLA',
+    searchUrl: (q) => `https://sla.ny.gov/search?keys=${encodeURIComponent(q)}`,
+    licenseNote: 'New York State Liquor Authority',
+  },
+  {
+    code: 'FL',
+    name: 'Florida DBPR (ABT)',
+    searchUrl: (q) => `https://www2.myfloridalicense.com/alcoholic-beverages-and-tobacco/?s=${encodeURIComponent(q)}`,
+    licenseNote: 'Florida Division of Alcoholic Beverages & Tobacco',
+  },
+];
+
+export const VENDOR_PORTALS = [
+  {
+    name: 'Total Wine Trade / Catalog',
+    url: (q) => `https://www.totalwine.com/search/all?text=${encodeURIComponent(q)}`,
+  },
+  {
+    name: 'Wine-Searcher Trade',
+    url: (q) => `https://www.wine-searcher.com/find/${encodeURIComponent(q.replace(/\s+/g, '+'))}`,
+  },
+  {
+    name: 'Provi Wholesale Search',
+    url: (q) => `https://www.provi.com/search?q=${encodeURIComponent(q)}`,
+  },
+];
+
+/**
+ * Curated bar reference dataset for common restaurant alcohol products.
+ * Bottle weights are realistic approximations in grams for 750 mL / 1 L standard glass.
+ */
+export const ALCOHOL_CATALOG = [
+  {
+    keywords: ['tito', 'titos', "tito's", 'handmade vodka'],
+    name: "Tito's Handmade Vodka",
+    brand: "Tito's",
+    spiritClass: 'American Corn Vodka',
+    bottleSizeMl: 1000,
+    abv: 40.0,
+    tareWeightG: 540,
+    fullWeightG: 1490,
+    abcCode: '037996',
+    sku: '619947000013',
+    vendor: 'Southern Glazer’s Wine & Spirits',
+    wholesaleRange: '$22.50 – $26.00 / 1L',
+    origin: 'Austin, Texas, USA',
+    notes: 'Gluten-free corn-distilled vodka; 6x distilled in pot stills.',
+  },
+  {
+    keywords: ['casamigos', 'reposado', 'tequila'],
+    name: 'Casamigos Reposado Tequila',
+    brand: 'Casamigos',
+    spiritClass: 'Reposado Tequila (100% Blue Weber Agave)',
+    bottleSizeMl: 750,
+    abv: 40.0,
+    tareWeightG: 615,
+    fullWeightG: 1328,
+    abcCode: '089175',
+    sku: '855410002109',
+    vendor: 'Diageo / Breakthru Beverage',
+    wholesaleRange: '$44.00 – $49.50 / 750mL',
+    origin: 'Jalisco, Mexico',
+    notes: 'Aged 7 months in American white oak barrels; caramel & cocoa notes.',
+  },
+  {
+    keywords: ['maker', "maker's mark", 'makers mark', 'bourbon'],
+    name: "Maker's Mark Bourbon Whisky",
+    brand: "Maker's Mark",
+    spiritClass: 'Kentucky Straight Bourbon Whisky',
+    bottleSizeMl: 750,
+    abv: 45.0,
+    tareWeightG: 525,
+    fullWeightG: 1230,
+    abcCode: '019476',
+    sku: '085246139431',
+    vendor: 'Suntory Global Spirits / RNDC',
+    wholesaleRange: '$25.00 – $29.00 / 750mL',
+    origin: 'Loretto, Kentucky, USA',
+    notes: 'Wheated mashbill bourbon; iconic red wax-dipped neck.',
+  },
+  {
+    keywords: ['hendrick', "hendrick's", 'hendricks', 'gin'],
+    name: "Hendrick's Gin",
+    brand: "Hendrick's",
+    spiritClass: 'Scottish Dry Gin',
+    bottleSizeMl: 750,
+    abv: 44.0,
+    tareWeightG: 560,
+    fullWeightG: 1268,
+    abcCode: '028625',
+    sku: '083664990436',
+    vendor: 'William Grant & Sons / RNDC',
+    wholesaleRange: '$31.00 – $35.00 / 750mL',
+    origin: 'Girvan, Scotland',
+    notes: 'Infused with Bulgarian rose petal & cucumber essence; dark apothecary bottle.',
+  },
+  {
+    keywords: ['aperol', 'aperitivo'],
+    name: 'Aperol Aperitivo',
+    brand: 'Aperol',
+    spiritClass: 'Italian Bitter Aperitivo Liqueur',
+    bottleSizeMl: 750,
+    abv: 11.0,
+    tareWeightG: 485,
+    fullWeightG: 1245,
+    abcCode: '064136',
+    sku: '800223000030',
+    vendor: 'Campari America / Southern Glazer’s',
+    wholesaleRange: '$20.00 – $24.00 / 750mL',
+    origin: 'Padua, Italy',
+    notes: 'Bitter orange, rhubarb & gentian aperitif; higher sugar density (~1.015 g/mL).',
+  },
+  {
+    keywords: ['cointreau', 'triple sec', 'orange liqueur'],
+    name: 'Cointreau Orange Liqueur',
+    brand: 'Cointreau',
+    spiritClass: 'Triple Sec Liqueur',
+    bottleSizeMl: 750,
+    abv: 40.0,
+    tareWeightG: 590,
+    fullWeightG: 1365,
+    abcCode: '064776',
+    sku: '087236565107',
+    vendor: 'Rémy Cointreau / Breakthru Beverage',
+    wholesaleRange: '$32.00 – $37.00 / 750mL',
+    origin: 'Angers, France',
+    notes: 'Sweet & bitter orange peel distillate; square amber-tinted glass bottle.',
+  },
+  {
+    keywords: ['bacardi', 'superior', 'white rum', 'rum'],
+    name: 'Bacardí Superior White Rum',
+    brand: 'Bacardí',
+    spiritClass: 'Light White Rum',
+    bottleSizeMl: 1000,
+    abv: 40.0,
+    tareWeightG: 495,
+    fullWeightG: 1445,
+    abcCode: '043127',
+    sku: '080480015305',
+    vendor: 'Bacardi USA / Southern Glazer’s',
+    wholesaleRange: '$15.50 – $19.00 / 1L',
+    origin: 'Cataño, Puerto Rico',
+    notes: 'Well rum workhorse for mojitos and daiquiris.',
+  },
+  {
+    keywords: ['jameson', 'irish whiskey'],
+    name: 'Jameson Irish Whiskey',
+    brand: 'Jameson',
+    spiritClass: 'Blended Irish Whiskey',
+    bottleSizeMl: 750,
+    abv: 40.0,
+    tareWeightG: 470,
+    fullWeightG: 1183,
+    abcCode: '015626',
+    sku: '080432500170',
+    vendor: 'Pernod Ricard / RNDC',
+    wholesaleRange: '$23.50 – $27.50 / 750mL',
+    origin: 'Midleton, Ireland',
+    notes: 'Triple-distilled pot still & grain Irish whiskey.',
+  },
+  {
+    keywords: ['kim crawford', 'sauvignon blanc', 'white wine'],
+    name: 'Kim Crawford Sauvignon Blanc',
+    brand: 'Kim Crawford',
+    spiritClass: 'Marlborough Sauvignon Blanc Wine',
+    bottleSizeMl: 750,
+    abv: 13.0,
+    tareWeightG: 415,
+    fullWeightG: 1160,
+    abcCode: 'W-44210',
+    sku: '088586006129',
+    vendor: 'Constellation Brands / RNDC',
+    wholesaleRange: '$12.50 – $15.00 / 750mL',
+    origin: 'Marlborough, New Zealand',
+    notes: 'Screw-cap 750mL wine bottle; crisp passionfruit & citrus profile.',
+  },
+  {
+    keywords: ['campari', 'bitter'],
+    name: 'Campari Aperitivo',
+    brand: 'Campari',
+    spiritClass: 'Italian Bitter Liqueur',
+    bottleSizeMl: 750,
+    abv: 24.0,
+    tareWeightG: 505,
+    fullWeightG: 1270,
+    abcCode: '064636',
+    sku: '721059007504',
+    vendor: 'Campari America / Southern Glazer’s',
+    wholesaleRange: '$26.00 – $30.00 / 750mL',
+    origin: 'Milan, Italy',
+    notes: 'Essential Negroni & Boulevardier bitter aperitivo.',
+  },
+];
+
+function svgDataUrl(svg) {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export const SAMPLE_SCAN_PHOTOS = [
+  {
+    id: 'sample-casamigos',
+    label: 'Tequila Bottle (Bar Shelf)',
+    category: 'alcohol',
+    imageUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280">
+      <defs>
+        <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1f2937"/><stop offset="100%" stop-color="#451a03"/></linearGradient>
+        <linearGradient id="liq1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/></linearGradient>
+      </defs>
+      <rect width="360" height="280" fill="url(#bg1)"/>
+      <rect x="0" y="220" width="360" height="60" fill="#291709"/>
+      <rect x="160" y="34" width="40" height="24" rx="5" fill="#78350f"/>
+      <rect x="164" y="58" width="32" height="32" fill="#e5e7eb" opacity="0.35"/>
+      <path d="M132 108 Q132 88 164 88 L196 88 Q228 88 228 108 L228 214 Q228 224 218 224 L142 224 Q132 224 132 214 Z" fill="#fef3c7" opacity="0.22" stroke="#f59e0b" stroke-width="2"/>
+      <rect x="136" y="132" width="88" height="88" rx="6" fill="url(#liq1)" opacity="0.88"/>
+      <rect x="142" y="140" width="76" height="58" rx="4" fill="#fffbeb"/>
+      <text x="180" y="160" font-family="Georgia,serif" font-size="11" font-weight="bold" fill="#451a03" text-anchor="middle">CASAMIGOS</text>
+      <text x="180" y="176" font-family="sans-serif" font-size="9" fill="#92400e" text-anchor="middle">REPOSADO TEQUILA</text>
+      <text x="180" y="191" font-family="sans-serif" font-size="8" fill="#78716c" text-anchor="middle">750 mL · 40% ABV</text>
+    </svg>`),
+    detected: {
+      name: 'Casamigos Reposado Tequila',
+      brand: 'Casamigos',
+      category: 'alcohol',
+      confidence: 0.96,
+      unit: 'bottle',
+      quantity: 1,
+      parLevel: 3,
+      bottleSizeMl: 750,
+      abv: 40.0,
+      tareWeightG: 615,
+      fullWeightG: 1328,
+      startingWeightG: 1140,
+      location: 'Main Bar - Top Shelf',
+      notes: 'Detected 750 mL Reposado Tequila (~72% full estimated visually).',
+    },
+  },
+  {
+    id: 'sample-produce',
+    label: 'Fresh Roma Tomatoes Crate',
+    category: 'produce',
+    imageUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280">
+      <rect width="360" height="280" fill="#14532d"/>
+      <rect x="50" y="120" width="260" height="120" rx="10" fill="#92400e"/>
+      <rect x="62" y="132" width="236" height="96" rx="6" fill="#78350f"/>
+      <circle cx="115" cy="128" r="28" fill="#dc2626"/>
+      <circle cx="165" cy="120" r="30" fill="#ef4444"/>
+      <circle cx="215" cy="126" r="28" fill="#dc2626"/>
+      <circle cx="255" cy="136" r="24" fill="#b91c1c"/>
+      <circle cx="140" cy="152" r="26" fill="#ef4444"/>
+      <circle cx="195" cy="150" r="27" fill="#dc2626"/>
+      <path d="M165 92 L160 82 M165 92 L172 83 M115 102 L110 93 M215 100 L220 91" stroke="#22c55e" stroke-width="4" stroke-linecap="round"/>
+      <rect x="115" y="186" width="130" height="26" rx="4" fill="#fef3c7"/>
+      <text x="180" y="203" font-family="sans-serif" font-size="11" font-weight="bold" fill="#78350f" text-anchor="middle">ROMA TOMATOES · 25 LB</text>
+    </svg>`),
+    detected: {
+      name: 'Fresh Roma Tomatoes',
+      brand: 'Local Produce Co.',
+      category: 'produce',
+      confidence: 0.94,
+      unit: 'lb',
+      quantity: 25,
+      parLevel: 20,
+      location: 'Walk-in Cooler - Rack B2',
+      notes: 'Identified ~25 lb half-lug crate of fresh Roma tomatoes.',
+    },
+  },
+  {
+    id: 'sample-cleaning',
+    label: 'Quat Sanitizer Gallon',
+    category: 'cleaning',
+    imageUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280">
+      <rect width="360" height="280" fill="#0c4a6e"/>
+      <rect x="115" y="64" width="130" height="170" rx="16" fill="#f8fafc"/>
+      <rect x="155" y="40" width="50" height="26" rx="4" fill="#dc2626"/>
+      <rect x="128" y="102" width="104" height="92" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+      <text x="180" y="132" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0369a1" text-anchor="middle">FOOD-SAFE</text>
+      <text x="180" y="150" font-family="sans-serif" font-size="11" font-weight="bold" fill="#0f172a" text-anchor="middle">QUAT SANITIZER</text>
+      <text x="180" y="170" font-family="sans-serif" font-size="9" fill="#475569" text-anchor="middle">1 GAL (128 FL OZ)</text>
+    </svg>`),
+    detected: {
+      name: 'Food-Safe Quat Sanitizer (1 Gal)',
+      brand: 'Ecolab / ProClean',
+      category: 'cleaning',
+      confidence: 0.92,
+      unit: 'gallon',
+      quantity: 4,
+      parLevel: 3,
+      location: 'Dish Pit Chemical Closet',
+      notes: 'Commercial food-contact surface sanitizer concentrate.',
+    },
+  },
+  {
+    id: 'sample-stationery',
+    label: 'Thermal POS Receipt Rolls',
+    category: 'stationery',
+    imageUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280">
+      <rect width="360" height="280" fill="#3b0764"/>
+      <rect x="82" y="105" width="70" height="105" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+      <ellipse cx="117" cy="105" rx="35" ry="12" fill="#e2e8f0"/>
+      <ellipse cx="117" cy="105" rx="10" ry="4" fill="#475569"/>
+      <rect x="145" y="95" width="70" height="115" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <ellipse cx="180" cy="95" rx="35" ry="12" fill="#f1f5f9"/>
+      <ellipse cx="180" cy="95" rx="10" ry="4" fill="#475569"/>
+      <rect x="208" y="110" width="70" height="100" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+      <ellipse cx="243" cy="110" rx="35" ry="12" fill="#e2e8f0"/>
+      <ellipse cx="243" cy="110" rx="10" ry="4" fill="#475569"/>
+      <rect x="96" y="220" width="168" height="24" rx="4" fill="#ede9fe"/>
+      <text x="180" y="236" font-family="sans-serif" font-size="10" font-weight="bold" fill="#5b21b6" text-anchor="middle">THERMAL POS PAPER · 3 1/8"</text>
+    </svg>`),
+    detected: {
+      name: 'Thermal POS Receipt Paper (3-1/8" x 230\')',
+      brand: 'Toast / Star Micronics',
+      category: 'stationery',
+      confidence: 0.91,
+      unit: 'roll',
+      quantity: 32,
+      parLevel: 24,
+      location: 'Host Stand Supply Drawer',
+      notes: 'BPA-free 80mm thermal rolls for kitchen & bar POS printers.',
+    },
+  },
+];
+
+export function createStarterInventory() {
+  const today = new Date().toISOString().slice(0, 10);
+  const t09 = `${today}T09:00:00.000Z`;
+  const t14 = `${today}T14:15:00.000Z`;
+  const t18 = `${today}T18:30:00.000Z`;
+
+  return [
+    {
+      id: 'itm-alc-1',
+      category: 'alcohol',
+      name: "Tito's Handmade Vodka",
+      brand: "Tito's",
+      sku: '619947000013',
+      abcCode: '037996',
+      abcState: 'VA',
+      abcUrl: 'https://www.abc.virginia.gov/products/all-products?search=Tito%27s+Handmade+Vodka',
+      vendor: 'Southern Glazer’s Wine & Spirits',
+      wholesaleRange: '$22.50 – $26.00 / 1L',
+      spiritClass: 'American Corn Vodka',
+      origin: 'Austin, Texas, USA',
+      unit: 'bottle',
+      quantity: 3,
+      parLevel: 4,
+      location: 'Main Bar - Well #1',
+      bottleSizeMl: 1000,
+      abv: 40.0,
+      tareWeightG: 540,
+      fullWeightG: 1490,
+      startingWeightG: 1380,
+      currentWeightG: 1125,
+      weightLogs: [
+        { id: 'wl-1', timestamp: t09, weightG: 1380, label: 'Opening Shift' },
+        { id: 'wl-2', timestamp: t14, weightG: 1265, label: 'Post-Lunch Check' },
+        { id: 'wl-3', timestamp: t18, weightG: 1125, label: 'Happy Hour Count' },
+      ],
+      notes: 'House well vodka; reorder 2 cases before Friday service.',
+      photoDataUrl: '',
+      researchVerified: true,
+      updatedAt: t18,
+    },
+    {
+      id: 'itm-alc-2',
+      category: 'alcohol',
+      name: 'Casamigos Reposado Tequila',
+      brand: 'Casamigos',
+      sku: '855410002109',
+      abcCode: '089175',
+      abcState: 'VA',
+      abcUrl: 'https://www.abc.virginia.gov/products/all-products?search=Casamigos+Reposado',
+      vendor: 'Diageo / Breakthru Beverage',
+      wholesaleRange: '$44.00 – $49.50 / 750mL',
+      spiritClass: 'Reposado Tequila (100% Blue Weber Agave)',
+      origin: 'Jalisco, Mexico',
+      unit: 'bottle',
+      quantity: 2,
+      parLevel: 3,
+      location: 'Main Bar - Top Shelf',
+      bottleSizeMl: 750,
+      abv: 40.0,
+      tareWeightG: 615,
+      fullWeightG: 1328,
+      startingWeightG: 1210,
+      currentWeightG: 1042,
+      weightLogs: [
+        { id: 'wl-4', timestamp: t09, weightG: 1210, label: 'Opening Shift' },
+        { id: 'wl-5', timestamp: t18, weightG: 1042, label: 'Happy Hour Count' },
+      ],
+      notes: 'Featured in spicy margarita cocktail special.',
+      photoDataUrl: '',
+      researchVerified: true,
+      updatedAt: t18,
+    },
+    {
+      id: 'itm-alc-3',
+      category: 'alcohol',
+      name: "Maker's Mark Bourbon Whisky",
+      brand: "Maker's Mark",
+      sku: '085246139431',
+      abcCode: '019476',
+      abcState: 'VA',
+      abcUrl: 'https://www.abc.virginia.gov/products/all-products?search=Makers+Mark',
+      vendor: 'Suntory Global Spirits / RNDC',
+      wholesaleRange: '$25.00 – $29.00 / 750mL',
+      spiritClass: 'Kentucky Straight Bourbon Whisky',
+      origin: 'Loretto, Kentucky, USA',
+      unit: 'bottle',
+      quantity: 4,
+      parLevel: 3,
+      location: 'Back Bar - Whiskey Tier',
+      bottleSizeMl: 750,
+      abv: 45.0,
+      tareWeightG: 525,
+      fullWeightG: 1230,
+      startingWeightG: 940,
+      currentWeightG: 865,
+      weightLogs: [
+        { id: 'wl-6', timestamp: t09, weightG: 940, label: 'Opening Shift' },
+        { id: 'wl-7', timestamp: t14, weightG: 865, label: 'Mid-Day Weigh' },
+      ],
+      notes: 'Red wax seal intact on 3 backup bottles.',
+      photoDataUrl: '',
+      researchVerified: true,
+      updatedAt: t14,
+    },
+    {
+      id: 'itm-prd-1',
+      category: 'produce',
+      name: 'Fresh Roma Tomatoes',
+      brand: 'Local Harvest Farms',
+      sku: 'PRD-TOM-25',
+      abcCode: '',
+      abcState: '',
+      abcUrl: '',
+      vendor: 'FreshPoint Produce',
+      wholesaleRange: '',
+      spiritClass: '',
+      origin: '',
+      unit: 'lb',
+      quantity: 18,
+      parLevel: 25,
+      location: 'Walk-in Cooler - Rack B2',
+      bottleSizeMl: 0,
+      abv: 0,
+      tareWeightG: 0,
+      fullWeightG: 0,
+      startingWeightG: 0,
+      currentWeightG: 0,
+      weightLogs: [],
+      notes: 'Below par — add 1 case (25 lb) to tomorrow AM produce order.',
+      photoDataUrl: '',
+      researchVerified: false,
+      updatedAt: t09,
+    },
+    {
+      id: 'itm-prd-2',
+      category: 'produce',
+      name: 'Fresh Persian Limes',
+      brand: 'Citrus Select',
+      sku: 'PRD-LIM-40',
+      abcCode: '',
+      abcState: '',
+      abcUrl: '',
+      vendor: 'FreshPoint Produce',
+      wholesaleRange: '',
+      spiritClass: '',
+      origin: '',
+      unit: 'lb',
+      quantity: 32,
+      parLevel: 20,
+      location: 'Bar Prep Cooler',
+      bottleSizeMl: 0,
+      abv: 0,
+      tareWeightG: 0,
+      fullWeightG: 0,
+      startingWeightG: 0,
+      currentWeightG: 0,
+      weightLogs: [],
+      notes: 'Used for bar garnish & house margarita mix.',
+      photoDataUrl: '',
+      researchVerified: false,
+      updatedAt: t09,
+    },
+    {
+      id: 'itm-cln-1',
+      category: 'cleaning',
+      name: 'Food-Safe Quat Sanitizer',
+      brand: 'Ecolab',
+      sku: 'CLN-QUAT-1G',
+      abcCode: '',
+      abcState: '',
+      abcUrl: '',
+      vendor: 'Sysco Supplies',
+      wholesaleRange: '',
+      spiritClass: '',
+      origin: '',
+      unit: 'gallon',
+      quantity: 2,
+      parLevel: 4,
+      location: 'Dish Pit Chemical Closet',
+      bottleSizeMl: 0,
+      abv: 0,
+      tareWeightG: 0,
+      fullWeightG: 0,
+      startingWeightG: 0,
+      currentWeightG: 0,
+      weightLogs: [],
+      notes: 'Low stock alert — test strips also need checking.',
+      photoDataUrl: '',
+      researchVerified: false,
+      updatedAt: t09,
+    },
+    {
+      id: 'itm-cln-2',
+      category: 'cleaning',
+      name: 'Heavy-Duty Kitchen Degreaser',
+      brand: 'Simple Green Pro',
+      sku: 'CLN-DGR-04',
+      abcCode: '',
+      abcState: '',
+      abcUrl: '',
+      vendor: 'US Foods Chemical',
+      wholesaleRange: '',
+      spiritClass: '',
+      origin: '',
+      unit: 'bottle',
+      quantity: 6,
+      parLevel: 4,
+      location: 'Back Utility Rack',
+      bottleSizeMl: 0,
+      abv: 0,
+      tareWeightG: 0,
+      fullWeightG: 0,
+      startingWeightG: 0,
+      currentWeightG: 0,
+      weightLogs: [],
+      notes: '32 oz spray bottles refilled daily.',
+      photoDataUrl: '',
+      researchVerified: false,
+      updatedAt: t09,
+    },
+    {
+      id: 'itm-stn-1',
+      category: 'stationery',
+      name: 'Thermal POS Receipt Paper (3-1/8")',
+      brand: 'Star Micronics',
+      sku: 'STN-POS-80',
+      abcCode: '',
+      abcState: '',
+      abcUrl: '',
+      vendor: 'WebstaurantStore',
+      wholesaleRange: '',
+      spiritClass: '',
+      origin: '',
+      unit: 'roll',
+      quantity: 14,
+      parLevel: 20,
+      location: 'Host Stand Drawer #2',
+      bottleSizeMl: 0,
+      abv: 0,
+      tareWeightG: 0,
+      fullWeightG: 0,
+      startingWeightG: 0,
+      currentWeightG: 0,
+      weightLogs: [],
+      notes: 'Reorder 1 case of 50 rolls.',
+      photoDataUrl: '',
+      researchVerified: false,
+      updatedAt: t09,
+    },
+  ];
+}
