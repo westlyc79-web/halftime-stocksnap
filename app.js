@@ -9,6 +9,7 @@ import {
   calcBottleStats,
   csvToItems,
   formatWeight,
+  gramsToLiquidMl,
   gramsToOz,
   itemsToCsv,
   loadCsvFromDevice,
@@ -156,7 +157,7 @@ function renderInventoryTab() {
     return;
   }
 
-  const wUnit = state.settings.weightUnit || 'g';
+  const wUnit = state.settings.weightUnit === 'mL' ? 'mL' : 'oz';
   listEl.innerHTML = filtered
     .map((item) => {
       const cat = CATEGORIES[item.category] || CATEGORIES.alcohol;
@@ -167,11 +168,14 @@ function renderInventoryTab() {
         const stats = calcBottleStats(item);
         const pct = stats.remainingPct ?? 100;
         const barColor = pct <= 25 ? '#dc2626' : pct <= 55 ? '#d97706' : '#16a34a';
+        const wtLabel = wUnit === 'mL' && stats.liquidRemainingMl !== null
+          ? `Liquid: ~${stats.liquidRemainingMl} mL`
+          : `Bottle Wt: ${formatWeight(stats.currentG, 'oz', item.abv)}`;
         alcoholBar = `
           <div class="bottle-bar-wrap">
             <div class="bottle-bar-labels">
-              <span>Bottle Wt: ${formatWeight(stats.currentG, wUnit)}</span>
-              <span>${pct}% left · Poured ${formatWeight(stats.pouredG, wUnit)}</span>
+              <span>${wtLabel}</span>
+              <span>${pct}% left · Used ${formatWeight(stats.pouredG, 'oz', item.abv)} (${stats.pouredMl} mL)</span>
             </div>
             <div class="bottle-bar-track">
               <div class="bottle-bar-fill" style="width:${pct}%; background:${barColor};"></div>
@@ -302,8 +306,9 @@ function renderScanResultForm(res) {
   const container = document.getElementById('scan-result-container');
   container.classList.remove('hidden');
   const isAlcohol = res.category === 'alcohol';
-  const wUnit = state.settings.weightUnit || 'g';
-  const startDisp = wUnit === 'oz' ? gramsToOz(res.startingWeightG).toFixed(1) : Math.round(res.startingWeightG);
+  const startDispOz = gramsToOz(res.startingWeightG).toFixed(1);
+  const tareDispOz = gramsToOz(res.tareWeightG || 520).toFixed(1);
+  const fullDispOz = gramsToOz(res.fullWeightG || 1240).toFixed(1);
 
   container.innerHTML = `
     <div class="panel-card">
@@ -358,8 +363,8 @@ function renderScanResultForm(res) {
         <div id="scan-alcohol-fields" class="${isAlcohol ? '' : 'hidden'}">
           <div class="form-grid-2">
             <div class="form-group">
-              <label class="small-label">Starting Weight (${wUnit})</label>
-              <input name="startingWeight" type="number" step="0.1" class="input-field" value="${startDisp}" />
+              <label class="small-label">Starting Weight (oz)</label>
+              <input name="startingWeightOz" type="number" step="0.1" class="input-field" value="${startDispOz}" />
             </div>
             <div class="form-group">
               <label class="small-label">Bottle Size (mL) / ABV%</label>
@@ -371,12 +376,12 @@ function renderScanResultForm(res) {
           </div>
           <div class="form-grid-2">
             <div class="form-group">
-              <label class="small-label">Tare Empty (g)</label>
-              <input name="tareWeightG" type="number" class="input-field" value="${res.tareWeightG || 520}" />
+              <label class="small-label">Tare Empty (oz)</label>
+              <input name="tareWeightOz" type="number" step="0.1" class="input-field" value="${tareDispOz}" />
             </div>
             <div class="form-group">
-              <label class="small-label">Full Bottle (g)</label>
-              <input name="fullWeightG" type="number" class="input-field" value="${res.fullWeightG || 1240}" />
+              <label class="small-label">Full Bottle (oz)</label>
+              <input name="fullWeightOz" type="number" step="0.1" class="input-field" value="${fullDispOz}" />
             </div>
           </div>
         </div>
@@ -422,8 +427,10 @@ function renderScanResultForm(res) {
     const fd = new FormData(form);
     const category = fd.get('category');
     const nowIso = new Date().toISOString();
-    const wInput = parseFloat(fd.get('startingWeight')) || 0;
-    const startG = category === 'alcohol' ? (wUnit === 'oz' ? Math.round(ozToGrams(wInput)) : Math.round(wInput)) : 0;
+    const wInputOz = parseFloat(fd.get('startingWeightOz')) || 0;
+    const startG = category === 'alcohol' ? Math.round(ozToGrams(wInputOz)) : 0;
+    const tareG = category === 'alcohol' ? Math.round(ozToGrams(parseFloat(fd.get('tareWeightOz')) || 18.3)) : 0;
+    const fullG = category === 'alcohol' ? Math.round(ozToGrams(parseFloat(fd.get('fullWeightOz')) || 43.7)) : 0;
 
     const newItem = {
       id: `itm-${Date.now()}`,
@@ -432,7 +439,7 @@ function renderScanResultForm(res) {
       brand: String(fd.get('brand') || '').trim(),
       sku: '',
       abcCode: '',
-      abcState: category === 'alcohol' ? state.settings.abcState : '',
+      abcState: category === 'alcohol' ? (state.settings.abcState || 'NC') : '',
       abcUrl: '',
       vendor: '',
       wholesaleRange: '',
@@ -444,8 +451,8 @@ function renderScanResultForm(res) {
       location: String(fd.get('location') || '').trim(),
       bottleSizeMl: category === 'alcohol' ? parseFloat(fd.get('bottleSizeMl')) || 750 : 0,
       abv: category === 'alcohol' ? parseFloat(fd.get('abv')) || 40 : 0,
-      tareWeightG: category === 'alcohol' ? parseFloat(fd.get('tareWeightG')) || 520 : 0,
-      fullWeightG: category === 'alcohol' ? parseFloat(fd.get('fullWeightG')) || 1240 : 0,
+      tareWeightG: tareG,
+      fullWeightG: fullG,
       startingWeightG: startG,
       currentWeightG: startG,
       weightLogs:
@@ -485,19 +492,25 @@ function renderScanResultForm(res) {
 
 /* ---------------- TAB 3: BAR WEIGHTS & ABC RESEARCH ---------------- */
 function renderAlcoholTab() {
-  const wUnit = state.settings.weightUnit || 'g';
+  const wUnit = state.settings.weightUnit === 'mL' ? 'mL' : 'oz';
+  const activeAbc = state.settings.abcState || 'NC';
+  const subEl = document.getElementById('alcohol-abc-subtitle');
+  if (subEl) {
+    subEl.textContent = `Starting weight (oz), liquid (mL) & ${activeAbc} ABC lookup`;
+  }
   document.querySelectorAll('#weight-unit-toggle button').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.unit === wUnit);
   });
 
   const alcoholItems = state.items.filter((i) => i.category === 'alcohol');
   const totalPouredG = alcoholItems.reduce((sum, it) => sum + calcBottleStats(it).pouredG, 0);
+  const totalPouredMl = alcoholItems.reduce((sum, it) => sum + calcBottleStats(it).pouredMl, 0);
   const totalWeighIns = alcoholItems.reduce((sum, it) => sum + (it.weightLogs?.length || 0), 0);
 
   document.getElementById('alcohol-summary-strip').innerHTML = `
     <div class="stat-card">
-      <div class="stat-value">${formatWeight(totalPouredG, wUnit)}</div>
-      <div class="stat-label">Total Poured Today (${alcoholItems.length} SKUs)</div>
+      <div class="stat-value">${wUnit === 'mL' ? `${totalPouredMl} mL` : formatWeight(totalPouredG, 'oz')}</div>
+      <div class="stat-label">Used Today (${alcoholItems.length} SKUs)</div>
     </div>
     <div class="stat-card">
       <div class="stat-value">${totalWeighIns}</div>
@@ -507,7 +520,7 @@ function renderAlcoholTab() {
 
   const listEl = document.getElementById('alcohol-list');
   if (alcoholItems.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">No alcohol items yet. Add or scan a bottle to track starting weight and intraday pours.</div>`;
+    listEl.innerHTML = `<div class="empty-state">No alcohol items yet. Add or scan a bottle to track starting weight (oz / mL) and intraday pours.</div>`;
     return;
   }
 
@@ -517,6 +530,17 @@ function renderAlcoholTab() {
       const pct = stats.remainingPct ?? 100;
       const barColor = pct <= 25 ? '#dc2626' : pct <= 55 ? '#d97706' : '#16a34a';
       const logsCount = item.weightLogs?.length || 0;
+      const startDisp = stats.startG
+        ? wUnit === 'mL'
+          ? `${Math.round(gramsToLiquidMl(Math.max(0, stats.startG - (item.tareWeightG || 0)), item.abv || 40))} mL`
+          : formatWeight(stats.startG, 'oz', item.abv)
+        : 'Not set';
+      const latestDisp = stats.currentG
+        ? wUnit === 'mL'
+          ? `${stats.liquidRemainingMl ?? 0} mL`
+          : formatWeight(stats.currentG, 'oz', item.abv)
+        : 'Not set';
+      const usedDisp = wUnit === 'mL' ? `${stats.pouredMl} mL` : formatWeight(stats.pouredG, 'oz', item.abv);
 
       return `
         <article class="alc-card">
@@ -531,15 +555,15 @@ function renderAlcoholTab() {
           </div>
 
           <div class="abc-chip-row">
-            ${item.abcCode ? `<span class="info-chip">${escapeHtml(item.abcState || state.settings.abcState)} ABC #${escapeHtml(item.abcCode)}</span>` : ''}
+            ${item.abcCode ? `<span class="info-chip">${escapeHtml(item.abcState || activeAbc)} ABC #${escapeHtml(item.abcCode)}</span>` : ''}
             ${item.vendor ? `<span class="info-chip">${escapeHtml(item.vendor)}</span>` : ''}
             ${item.wholesaleRange ? `<span class="info-chip">${escapeHtml(item.wholesaleRange)}</span>` : ''}
           </div>
 
           <div class="bottle-bar-wrap">
             <div class="bottle-bar-labels">
-              <span>Remaining: <strong>${pct}%</strong>${stats.poursRemaining !== null ? ` (~${stats.poursRemaining} pours)` : ''}</span>
-              <span>Tare ${formatWeight(item.tareWeightG || 0, wUnit)} / Full ${formatWeight(item.fullWeightG || 0, wUnit)}</span>
+              <span>Left: <strong>${pct}%</strong>${stats.liquidRemainingMl !== null ? ` (~${stats.liquidRemainingMl} mL / ${stats.poursRemaining} pours)` : ''}</span>
+              <span>Tare ${formatWeight(item.tareWeightG || 0, 'oz')} / Full ${formatWeight(item.fullWeightG || 0, 'oz')}</span>
             </div>
             <div class="bottle-bar-track">
               <div class="bottle-bar-fill" style="width:${pct}%; background:${barColor};"></div>
@@ -548,22 +572,22 @@ function renderAlcoholTab() {
 
           <div class="alc-metrics-row">
             <div>
-              <div class="alc-metric-label">Starting Wt</div>
-              <div class="alc-metric-val">${stats.startG ? formatWeight(stats.startG, wUnit) : 'Not set'}</div>
+              <div class="alc-metric-label">Starting (${wUnit})</div>
+              <div class="alc-metric-val">${startDisp}</div>
             </div>
             <div>
-              <div class="alc-metric-label">Latest Wt</div>
-              <div class="alc-metric-val">${stats.currentG ? formatWeight(stats.currentG, wUnit) : 'Not set'}</div>
+              <div class="alc-metric-label">Latest (${wUnit})</div>
+              <div class="alc-metric-val">${latestDisp}</div>
             </div>
             <div>
               <div class="alc-metric-label">Used Today</div>
-              <div class="alc-metric-val">${formatWeight(stats.pouredG, wUnit)}</div>
+              <div class="alc-metric-val">${usedDisp}</div>
             </div>
           </div>
 
           <div class="alc-actions">
-            <button type="button" class="btn btn-primary" data-weigh-id="${escapeHtml(item.id)}">+ Add Weight Entry</button>
-            <button type="button" class="btn btn-secondary" data-research-id="${escapeHtml(item.id)}">Research ABC / Web</button>
+            <button type="button" class="btn btn-primary" data-weigh-id="${escapeHtml(item.id)}">+ Add Weight (oz)</button>
+            <button type="button" class="btn btn-secondary" data-research-id="${escapeHtml(item.id)}">Research ${escapeHtml(activeAbc)} ABC</button>
           </div>
         </article>
       `;
@@ -629,7 +653,6 @@ function openItemDetailModal(itemId) {
   const item = state.items.find((i) => i.id === itemId);
   if (!item) return;
   const cat = CATEGORIES[item.category] || CATEGORIES.alcohol;
-  const wUnit = state.settings.weightUnit || 'g';
   const logs = Array.isArray(item.weightLogs) ? item.weightLogs : [];
 
   const weightSection =
@@ -638,7 +661,7 @@ function openItemDetailModal(itemId) {
       <div class="mt-12" style="padding-top:10px; border-top:1px solid var(--border);">
         <div class="card-header-row">
           <span class="small-label" style="margin:0;">Intraday Weight Entries (${logs.length})</span>
-          <button type="button" id="detail-add-weight-btn" class="mini-action-link">+ Log Weight</button>
+          <button type="button" id="detail-add-weight-btn" class="mini-action-link">+ Log Weight (oz)</button>
         </div>
         <div class="weight-log-list">
           ${
@@ -648,18 +671,22 @@ function openItemDetailModal(itemId) {
                   .slice()
                   .reverse()
                   .map(
-                    (log) => `
+                    (log) => {
+                      const netG = item.tareWeightG ? Math.max(0, log.weightG - item.tareWeightG) : log.weightG;
+                      const netMl = Math.round(gramsToLiquidMl(netG, item.abv || 40));
+                      return `
                   <div class="weight-log-row">
                     <div>
                       <strong>${escapeHtml(log.label || 'Check')}</strong>
                       <div class="item-meta">${escapeHtml((log.timestamp || '').replace('T', ' ').slice(0, 16))}</div>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                      <strong>${formatWeight(log.weightG, wUnit)}</strong>
+                      <strong>${formatWeight(log.weightG, 'oz')} · ${netMl} mL</strong>
                       <button type="button" class="mini-action-link" data-del-log="${escapeHtml(log.id)}" style="background:#fee2e2; color:#b91c1c;">×</button>
                     </div>
                   </div>
-                `
+                `;
+                    }
                   )
                   .join('')
           }
@@ -782,12 +809,9 @@ function openItemFormModal(editItemId = null) {
     notes: '',
   };
 
-  const wUnit = state.settings.weightUnit || 'g';
-  const startDisp = item.startingWeightG
-    ? wUnit === 'oz'
-      ? gramsToOz(item.startingWeightG).toFixed(1)
-      : Math.round(item.startingWeightG)
-    : '';
+  const startDispOz = item.startingWeightG ? gramsToOz(item.startingWeightG).toFixed(1) : '';
+  const tareDispOz = gramsToOz(item.tareWeightG || 520).toFixed(1);
+  const fullDispOz = gramsToOz(item.fullWeightG || 1240).toFixed(1);
 
   openModal(
     existing ? 'Edit Inventory Item' : 'Add Inventory Item',
@@ -846,8 +870,8 @@ function openItemFormModal(editItemId = null) {
         <div id="editor-alcohol-section" class="${item.category === 'alcohol' ? '' : 'hidden'}">
           <div class="form-grid-2">
             <div class="form-group">
-              <label class="small-label">Starting Weight (${wUnit})</label>
-              <input name="startingWeight" type="number" step="0.1" class="input-field" value="${startDisp}" placeholder="e.g. 1240" />
+              <label class="small-label">Starting Weight (oz)</label>
+              <input name="startingWeightOz" type="number" step="0.1" class="input-field" value="${startDispOz}" placeholder="e.g. 43.7" />
             </div>
             <div class="form-group">
               <label class="small-label">ABC Product Code</label>
@@ -863,10 +887,10 @@ function openItemFormModal(editItemId = null) {
               </div>
             </div>
             <div class="form-group">
-              <label class="small-label">Tare / Full (g)</label>
+              <label class="small-label">Tare / Full (oz)</label>
               <div class="form-grid-2">
-                <input name="tareWeightG" type="number" class="input-field" value="${item.tareWeightG || 520}" />
-                <input name="fullWeightG" type="number" class="input-field" value="${item.fullWeightG || 1240}" />
+                <input name="tareWeightOz" type="number" step="0.1" class="input-field" value="${tareDispOz}" />
+                <input name="fullWeightOz" type="number" step="0.1" class="input-field" value="${fullDispOz}" />
               </div>
             </div>
           </div>
@@ -898,13 +922,13 @@ function openItemFormModal(editItemId = null) {
     const fd = new FormData(e.target);
     const category = fd.get('category');
     const nowIso = new Date().toISOString();
-    const rawStart = parseFloat(fd.get('startingWeight'));
+    const rawStartOz = parseFloat(fd.get('startingWeightOz'));
     const startG =
-      category === 'alcohol' && Number.isFinite(rawStart) && rawStart > 0
-        ? wUnit === 'oz'
-          ? Math.round(ozToGrams(rawStart))
-          : Math.round(rawStart)
+      category === 'alcohol' && Number.isFinite(rawStartOz) && rawStartOz > 0
+        ? Math.round(ozToGrams(rawStartOz))
         : 0;
+    const tareG = category === 'alcohol' ? Math.round(ozToGrams(parseFloat(fd.get('tareWeightOz')) || 18.3)) : 0;
+    const fullG = category === 'alcohol' ? Math.round(ozToGrams(parseFloat(fd.get('fullWeightOz')) || 43.7)) : 0;
 
     if (existing) {
       Object.assign(existing, {
@@ -920,8 +944,8 @@ function openItemFormModal(editItemId = null) {
         abcCode: category === 'alcohol' ? String(fd.get('abcCode') || '').trim() : '',
         bottleSizeMl: category === 'alcohol' ? parseFloat(fd.get('bottleSizeMl')) || 750 : 0,
         abv: category === 'alcohol' ? parseFloat(fd.get('abv')) || 40 : 0,
-        tareWeightG: category === 'alcohol' ? parseFloat(fd.get('tareWeightG')) || 520 : 0,
-        fullWeightG: category === 'alcohol' ? parseFloat(fd.get('fullWeightG')) || 1240 : 0,
+        tareWeightG: tareG,
+        fullWeightG: fullG,
         startingWeightG: startG,
         currentWeightG: existing.currentWeightG || startG,
         notes: String(fd.get('notes') || '').trim(),
@@ -940,7 +964,7 @@ function openItemFormModal(editItemId = null) {
         brand: String(fd.get('brand') || '').trim(),
         sku: String(fd.get('sku') || '').trim(),
         abcCode: category === 'alcohol' ? String(fd.get('abcCode') || '').trim() : '',
-        abcState: category === 'alcohol' ? state.settings.abcState : '',
+        abcState: category === 'alcohol' ? (state.settings.abcState || 'NC') : '',
         abcUrl: '',
         vendor: String(fd.get('vendor') || '').trim(),
         wholesaleRange: '',
@@ -952,8 +976,8 @@ function openItemFormModal(editItemId = null) {
         location: String(fd.get('location') || '').trim(),
         bottleSizeMl: category === 'alcohol' ? parseFloat(fd.get('bottleSizeMl')) || 750 : 0,
         abv: category === 'alcohol' ? parseFloat(fd.get('abv')) || 40 : 0,
-        tareWeightG: category === 'alcohol' ? parseFloat(fd.get('tareWeightG')) || 520 : 0,
-        fullWeightG: category === 'alcohol' ? parseFloat(fd.get('fullWeightG')) || 1240 : 0,
+        tareWeightG: tareG,
+        fullWeightG: fullG,
         startingWeightG: startG,
         currentWeightG: startG,
         weightLogs:
@@ -975,20 +999,22 @@ function openItemFormModal(editItemId = null) {
 function openLogWeightModal(itemId) {
   const item = state.items.find((i) => i.id === itemId);
   if (!item) return;
-  const wUnit = state.settings.weightUnit || 'g';
   const latestG = item.currentWeightG || item.startingWeightG || item.fullWeightG || 1000;
-  const defaultVal = wUnit === 'oz' ? gramsToOz(latestG).toFixed(1) : Math.round(latestG);
+  const defaultOz = gramsToOz(latestG).toFixed(1);
+  const netG = item.tareWeightG ? Math.max(0, latestG - item.tareWeightG) : latestG;
+  const estMl = Math.round(gramsToLiquidMl(netG, item.abv || 40));
 
   openModal(
     `Weigh In: ${item.name}`,
     `
       <div class="item-meta">
-        Current: <strong>${formatWeight(latestG, wUnit)}</strong> · Starting: <strong>${item.startingWeightG ? formatWeight(item.startingWeightG, wUnit) : 'Not set'}</strong>
+        Current: <strong>${formatWeight(latestG, 'oz')} (~${estMl} mL)</strong> · Starting: <strong>${item.startingWeightG ? formatWeight(item.startingWeightG, 'oz') : 'Not set'}</strong>
       </div>
       <form id="log-weight-form" class="mt-10">
         <div class="form-group">
-          <label class="small-label">Scale Reading (${wUnit})</label>
-          <input id="weight-input-val" name="weight" type="number" step="0.1" required class="input-field" value="${defaultVal}" />
+          <label class="small-label">Scale Reading (oz)</label>
+          <input id="weight-input-val" name="weightOz" type="number" step="0.1" required class="input-field" value="${defaultOz}" />
+          <div class="item-meta" style="margin-top:4px;">${item.bottleSizeMl || 750} mL bottle · 1.5 oz = 44 mL standard pour</div>
         </div>
         <div class="form-group">
           <label class="small-label">Check / Shift Label</label>
@@ -1018,12 +1044,12 @@ function openLogWeightModal(itemId) {
   document.getElementById('log-weight-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const val = parseFloat(fd.get('weight'));
-    if (!Number.isFinite(val) || val <= 0) {
-      showToast('Enter a valid positive weight.');
+    const valOz = parseFloat(fd.get('weightOz'));
+    if (!Number.isFinite(valOz) || valOz <= 0) {
+      showToast('Enter a valid positive weight in oz.');
       return;
     }
-    const weightG = wUnit === 'oz' ? Math.round(ozToGrams(val)) : Math.round(val);
+    const weightG = Math.round(ozToGrams(valOz));
     const nowIso = new Date().toISOString();
     const label = String(fd.get('label') || 'Check').trim();
     const asStart = fd.get('asStarting') === 'on';
@@ -1042,24 +1068,26 @@ function openLogWeightModal(itemId) {
     item.updatedAt = nowIso;
 
     closeModal();
-    await persistItems(`Logged ${formatWeight(weightG, wUnit)} for ${item.name}`);
+    await persistItems(`Logged ${formatWeight(weightG, 'oz')} for ${item.name}`);
   });
 }
 
 async function openAbcResearchModal(itemId) {
   const item = state.items.find((i) => i.id === itemId);
   if (!item) return;
+  const activeState = state.settings.abcState || 'NC';
 
   openModal(
-    `ABC & Vendor Research`,
-    `<div style="padding:20px; text-align:center;"><div class="spinner" style="margin:0 auto 10px;"></div><div class="item-meta">Searching ${escapeHtml(state.settings.abcState)} ABC, bar reference catalog &amp; live beverage records...</div></div>`
+    `ABC & Bottle Weight Research`,
+    `<div style="padding:20px; text-align:center;"><div class="spinner" style="margin:0 auto 10px;"></div><div class="item-meta">Searching ${escapeHtml(activeState)} ABC, bottle tare weight catalog &amp; live beverage records...</div></div>`
   );
 
-  const report = await researchAlcoholItem(item, state.settings.abcState || 'VA');
+  const report = await researchAlcoholItem(item, activeState);
   const sf = report.suggestedFields;
+  const ws = report.weightSpecs;
 
   openModal(
-    `ABC & Vendor Research`,
+    `ABC & Bottle Weight Research`,
     `
       <div class="item-meta">
         <strong>${escapeHtml(item.name)}</strong> · Jurisdiction: <strong>${escapeHtml(report.stateName)}</strong>
@@ -1074,16 +1102,17 @@ async function openAbcResearchModal(itemId) {
           <div class="alc-metric-val">${escapeHtml(sf.abcCode || 'Lookup')}</div>
         </div>
         <div>
-          <div class="alc-metric-label">ABV / Size</div>
-          <div class="alc-metric-val">${sf.abv || 40}% / ${sf.bottleSizeMl || 750}mL</div>
+          <div class="alc-metric-label">ABV / Volume</div>
+          <div class="alc-metric-val">${sf.abv || 40}% / ${sf.bottleSizeMl || 750} mL</div>
         </div>
         <div>
-          <div class="alc-metric-label">Tare / Full</div>
-          <div class="alc-metric-val">${sf.tareWeightG}g / ${sf.fullWeightG}g</div>
+          <div class="alc-metric-label">Tare / Full (oz)</div>
+          <div class="alc-metric-val">${ws.tareOz} / ${ws.fullOz} oz</div>
         </div>
       </div>
 
       <div class="item-meta" style="background:#f8fafc; padding:10px; border-radius:10px;">
+        <div><strong>Weight Accuracy:</strong> ${escapeHtml(ws.weightSource)} (Net liquid: ${ws.netLiquidOz} oz / ${ws.bottleSizeMl} mL)</div>
         <div><strong>Spirit Class:</strong> ${escapeHtml(sf.spiritClass || 'Verify online')}</div>
         <div><strong>Vendor / Dist.:</strong> ${escapeHtml(sf.vendor || '-')}</div>
         <div><strong>Est. Wholesale:</strong> ${escapeHtml(sf.wholesaleRange || '-')}</div>
@@ -1095,7 +1124,7 @@ async function openAbcResearchModal(itemId) {
         Apply Researched Details to Item
       </button>
 
-      <div class="small-label mt-12">Direct State ABC &amp; Vendor Websites</div>
+      <div class="small-label mt-12">State ABC &amp; Reliable Bottle Weight Sources</div>
       <div class="research-link-list">
         ${report.externalUrls
           .map(
@@ -1131,7 +1160,61 @@ async function openAbcResearchModal(itemId) {
       updatedAt: new Date().toISOString(),
     });
     closeModal();
-    await persistItems(`Updated ABC & vendor details for ${item.name}`);
+    await persistItems(`Updated ${report.stateCode} ABC & weight details for ${item.name}`);
+  });
+}
+
+function openResetInventoryModal() {
+  openModal(
+    'Reset Inventory',
+    `
+      <p class="item-meta" style="margin-top:0;">
+        Choose how you want to reset your restaurant inventory. Your on-device <code>.csv</code> file updates immediately.
+      </p>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-top:12px;">
+        <button type="button" id="reset-clear-all-btn" class="btn btn-outline-danger btn-block">
+          Clear All Inventory (0 items)
+        </button>
+        <button type="button" id="reset-shift-weights-btn" class="btn btn-secondary btn-block">
+          Reset Shift Weights Only (Keep Items)
+        </button>
+        <button type="button" id="reset-restore-samples-btn" class="btn btn-outline btn-block">
+          Restore Starter Sample Inventory
+        </button>
+      </div>
+    `
+  );
+
+  document.getElementById('reset-clear-all-btn').addEventListener('click', async () => {
+    state.items = [];
+    state.categoryFilter = 'all';
+    state.lowStockOnly = false;
+    state.searchQuery = '';
+    closeModal();
+    await persistItems('Inventory cleared (0 items)');
+  });
+
+  document.getElementById('reset-shift-weights-btn').addEventListener('click', async () => {
+    const nowIso = new Date().toISOString();
+    state.items.forEach((item) => {
+      if (item.category === 'alcohol') {
+        const startG = item.startingWeightG || item.fullWeightG || item.currentWeightG || 0;
+        item.startingWeightG = startG;
+        item.currentWeightG = startG;
+        item.weightLogs = startG > 0 ? [{ id: `wl-rst-${Date.now()}`, timestamp: nowIso, weightG: startG, label: 'Opening Shift' }] : [];
+        item.updatedAt = nowIso;
+      }
+    });
+    closeModal();
+    await persistItems('Reset intraday alcohol weights to starting weights');
+  });
+
+  document.getElementById('reset-restore-samples-btn').addEventListener('click', async () => {
+    state.items = createStarterInventory();
+    state.categoryFilter = 'all';
+    state.lowStockOnly = false;
+    closeModal();
+    await persistItems('Restored starter sample inventory');
   });
 }
 
@@ -1202,6 +1285,8 @@ function bindEvents() {
     state.lowStockOnly = !state.lowStockOnly;
     renderInventoryTab();
   });
+
+  document.getElementById('inventory-reset-btn').addEventListener('click', openResetInventoryModal);
 
   document.getElementById('category-pills').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-cat]');
@@ -1355,10 +1440,7 @@ function bindEvents() {
     e.target.value = '';
   });
 
-  document.getElementById('reset-demo-btn').addEventListener('click', async () => {
-    state.items = createStarterInventory();
-    await persistItems('Restored sample restaurant inventory');
-  });
+  document.getElementById('reset-demo-btn').addEventListener('click', openResetInventoryModal);
 
   document.getElementById('export-csv-btn').addEventListener('click', () => {
     const { list, scope } = getScopedExportItems();

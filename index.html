@@ -74,6 +74,9 @@
                 <button id="low-stock-filter-btn" class="filter-chip-btn" type="button">
                   Low Stock
                 </button>
+                <button id="inventory-reset-btn" class="filter-chip-btn reset-chip-btn" type="button" title="Reset Inventory">
+                  Reset
+                </button>
               </div>
 
               <div class="category-pills" id="category-pills"></div>
@@ -144,11 +147,11 @@
               <div class="alcohol-toolbar">
                 <div>
                   <h2 class="section-heading">Alcohol Weight Log</h2>
-                  <p class="section-sub">Starting weight, intraday pour entries &amp; ABC lookup</p>
+                  <p class="section-sub" id="alcohol-abc-subtitle">Starting weight (oz), liquid (mL) &amp; NC ABC lookup</p>
                 </div>
                 <div class="segmented-control" id="weight-unit-toggle">
-                  <button type="button" data-unit="g" class="active">g</button>
-                  <button type="button" data-unit="oz">oz</button>
+                  <button type="button" data-unit="oz" class="active">oz</button>
+                  <button type="button" data-unit="mL">mL</button>
                 </div>
               </div>
 
@@ -174,7 +177,7 @@
                 <div class="btn-grid-2 mt-8">
                   <label class="btn btn-outline" for="import-csv-input">Import .csv File</label>
                   <input id="import-csv-input" type="file" accept=".csv,text/csv" class="hidden" />
-                  <button id="reset-demo-btn" class="btn btn-outline-danger" type="button">Reset Sample Data</button>
+                  <button id="reset-demo-btn" class="btn btn-outline-danger" type="button">Reset Inventory</button>
                 </div>
               </div>
 

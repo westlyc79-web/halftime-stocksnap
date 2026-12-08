@@ -77,7 +77,7 @@ function createPdfPageBuilder() {
 export function generateInventoryPdfBlob(items, options = {}) {
   const {
     restaurantName = 'Restaurant Inventory',
-    weightUnit = 'g',
+    weightUnit = 'oz',
     filterLabel = 'All Categories',
   } = options;
 
@@ -145,7 +145,7 @@ export function generateInventoryPdfBlob(items, options = {}) {
     let statusStr = isLow ? 'LOW STOCK' : 'OK';
     if (item.category === 'alcohol' && (item.currentWeightG > 0 || item.startingWeightG > 0)) {
       const stats = calcBottleStats(item);
-      const wt = formatWeight(stats.currentG, weightUnit);
+      const wt = formatWeight(stats.currentG, weightUnit, item.abv || 40);
       statusStr = stats.remainingPct !== null ? `${wt} (${stats.remainingPct}%)` : wt;
     }
 
@@ -182,7 +182,7 @@ export function generateInventoryPdfBlob(items, options = {}) {
       builder.ensureSpace(46, renderContinuationHeader);
       const stats = calcBottleStats(alc);
       const curY = builder.getY();
-      const summary = `${alc.name} | Start: ${formatWeight(stats.startG, weightUnit)} | Latest: ${formatWeight(stats.currentG, weightUnit)} | Poured: ${formatWeight(stats.pouredG, weightUnit)}`;
+      const summary = `${alc.name} (${alc.bottleSizeMl || 750} mL) | Start: ${formatWeight(stats.startG, 'oz', alc.abv)} | Latest: ${formatWeight(stats.currentG, 'oz', alc.abv)} | Used: ${formatWeight(stats.pouredG, 'oz', alc.abv)} (${stats.pouredMl} mL)`;
       builder.drawText(40, curY, truncateText(summary, 94), 9, true);
       builder.setY(curY - 12);
 
@@ -190,7 +190,7 @@ export function generateInventoryPdfBlob(items, options = {}) {
         builder.ensureSpace(16, renderContinuationHeader);
         const ly = builder.getY();
         const tsShort = (log.timestamp || '').replace('T', ' ').slice(0, 16);
-        builder.drawText(54, ly, `- ${tsShort} | ${log.label || 'Check'}: ${formatWeight(log.weightG, weightUnit)}`, 8, false, '0.30 0.35 0.42');
+        builder.drawText(54, ly, `- ${tsShort} | ${log.label || 'Check'}: ${formatWeight(log.weightG, weightUnit, alc.abv)}`, 8, false, '0.30 0.35 0.42');
         builder.setY(ly - 12);
       });
 

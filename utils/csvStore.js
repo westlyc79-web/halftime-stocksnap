@@ -28,10 +28,10 @@ export const CSV_HEADERS = [
   'location',
   'bottle_size_ml',
   'abv',
-  'tare_weight_g',
-  'full_weight_g',
-  'starting_weight_g',
-  'current_weight_g',
+  'tare_weight_oz',
+  'full_weight_oz',
+  'starting_weight_oz',
+  'current_weight_oz',
   'weight_logs',
   'notes',
   'research_verified',
@@ -51,10 +51,10 @@ export function serializeWeightLogs(logs) {
   return logs
     .map((entry) => {
       const ts = (entry.timestamp || '').replace(/[|;]/g, '');
-      const w = Number(entry.weightG || 0);
+      const wOz = gramsToOz(Number(entry.weightG || 0)).toFixed(2);
       const lbl = (entry.label || 'Check').replace(/[|;]/g, ' ');
       const id = (entry.id || '').replace(/[|;]/g, '');
-      return `${ts}|${w}|${lbl}|${id}`;
+      return `${ts}|${wOz}oz|${lbl}|${id}`;
     })
     .join('; ');
 }
@@ -67,10 +67,17 @@ export function parseWeightLogs(raw) {
     .filter(Boolean)
     .map((part, idx) => {
       const [timestamp = '', weightStr = '0', label = 'Check', id = ''] = part.split('|');
+      const cleaned = weightStr.trim().toLowerCase();
+      let weightG = 0;
+      if (cleaned.endsWith('oz')) {
+        weightG = ozToGrams(parseFloat(cleaned.replace('oz', '')) || 0);
+      } else {
+        weightG = Number(cleaned) || 0;
+      }
       return {
         id: id || `wl-parsed-${idx}-${Date.now()}`,
         timestamp,
-        weightG: Number(weightStr) || 0,
+        weightG,
         label: label || 'Check',
       };
     })
@@ -79,6 +86,10 @@ export function parseWeightLogs(raw) {
 
 export function itemsToCsv(items) {
   const headerLine = CSV_HEADERS.map(escapeCsvCell).join(',');
+  const toOzCell = (g) => {
+    const num = Number(g) || 0;
+    return num > 0 ? Number(gramsToOz(num).toFixed(2)) : 0;
+  };
   const rows = items.map((item) => {
     const values = [
       item.id || '',
@@ -99,10 +110,10 @@ export function itemsToCsv(items) {
       item.location || '',
       item.bottleSizeMl ?? 0,
       item.abv ?? 0,
-      item.tareWeightG ?? 0,
-      item.fullWeightG ?? 0,
-      item.startingWeightG ?? 0,
-      item.currentWeightG ?? 0,
+      toOzCell(item.tareWeightG),
+      toOzCell(item.fullWeightG),
+      toOzCell(item.startingWeightG),
+      toOzCell(item.currentWeightG),
       serializeWeightLogs(item.weightLogs),
       item.notes || '',
       item.researchVerified ? 'true' : 'false',
@@ -182,8 +193,22 @@ export function csvToItems(csvText) {
       ? categoryRaw
       : 'alcohol';
 
-    const startingWeightG = num(r, 'starting_weight_g', 0);
-    const currentWeightG = num(r, 'current_weight_g', startingWeightG);
+    const numWeight = (r, ozName, gName, fallback = 0) => {
+      if (indexOf(ozName) >= 0) {
+        const ozVal = parseFloat(get(r, ozName, ''));
+        return Number.isFinite(ozVal) ? ozToGrams(ozVal) : fallback;
+      }
+      if (indexOf(gName) >= 0) {
+        const gVal = parseFloat(get(r, gName, ''));
+        return Number.isFinite(gVal) ? gVal : fallback;
+      }
+      return fallback;
+    };
+
+    const startingWeightG = numWeight(r, 'starting_weight_oz', 'starting_weight_g', 0);
+    const currentWeightG = numWeight(r, 'current_weight_oz', 'current_weight_g', startingWeightG);
+    const tareWeightG = numWeight(r, 'tare_weight_oz', 'tare_weight_g', 0);
+    const fullWeightG = numWeight(r, 'full_weight_oz', 'full_weight_g', 0);
     let weightLogs = parseWeightLogs(get(r, 'weight_logs', ''));
     if (category === 'alcohol' && startingWeightG > 0 && weightLogs.length === 0) {
       weightLogs = [
@@ -215,8 +240,8 @@ export function csvToItems(csvText) {
       location: get(r, 'location', ''),
       bottleSizeMl: num(r, 'bottle_size_ml', 0),
       abv: num(r, 'abv', 0),
-      tareWeightG: num(r, 'tare_weight_g', 0),
-      fullWeightG: num(r, 'full_weight_g', 0),
+      tareWeightG,
+      fullWeightG,
       startingWeightG,
       currentWeightG,
       weightLogs,
@@ -229,14 +254,17 @@ export function csvToItems(csvText) {
 }
 
 export function weightLogsToCsv(items) {
-  const headers = ['item_id', 'item_name', 'brand', 'bottle_size_ml', 'timestamp', 'shift_label', 'weight_g', 'weight_oz', 'delta_from_start_g'];
+  const headers = ['item_id', 'item_name', 'brand', 'bottle_size_ml', 'timestamp', 'shift_label', 'weight_oz', 'liquid_remaining_ml', 'delta_from_start_oz'];
   const lines = [headers.join(',')];
   items
     .filter((it) => it.category === 'alcohol')
     .forEach((it) => {
       const logs = Array.isArray(it.weightLogs) ? it.weightLogs : [];
+      const tareG = Number(it.tareWeightG) || 0;
       logs.forEach((log) => {
-        const delta = it.startingWeightG ? (log.weightG - it.startingWeightG).toFixed(1) : '0';
+        const deltaOz = it.startingWeightG ? gramsToOz(log.weightG - it.startingWeightG).toFixed(2) : '0';
+        const netLiquidG = tareG > 0 ? Math.max(0, log.weightG - tareG) : log.weightG;
+        const netMl = Math.round(gramsToLiquidMl(netLiquidG, it.abv || 40));
         lines.push(
           [
             it.id,
@@ -245,9 +273,9 @@ export function weightLogsToCsv(items) {
             it.bottleSizeMl || '',
             log.timestamp,
             log.label,
-            log.weightG,
             gramsToOz(log.weightG).toFixed(2),
-            delta,
+            netMl,
+            deltaOz,
           ]
             .map(escapeCsvCell)
             .join(',')
@@ -265,12 +293,24 @@ export function ozToGrams(oz) {
   return (Number(oz) || 0) / 0.0352739619;
 }
 
-export function formatWeight(grams, unit = 'g') {
+export function liquidDensityFromAbv(abv = 40) {
+  const pct = Math.max(0, Math.min(100, Number(abv) || 0));
+  // Ethanol density ~0.789 g/mL, water ~1.0 g/mL
+  return 1.0 - (pct / 100) * 0.211;
+}
+
+export function gramsToLiquidMl(grams, abv = 40) {
+  const g = Math.max(0, Number(grams) || 0);
+  const density = liquidDensityFromAbv(abv);
+  return g / density;
+}
+
+export function formatWeight(grams, unit = 'oz', abv = 40) {
   const g = Number(grams) || 0;
-  if (unit === 'oz') {
-    return `${gramsToOz(g).toFixed(1)} oz`;
+  if (unit === 'mL') {
+    return `${Math.round(gramsToLiquidMl(g, abv))} mL`;
   }
-  return `${Math.round(g)} g`;
+  return `${gramsToOz(g).toFixed(1)} oz`;
 }
 
 export function calcBottleStats(item) {
@@ -278,8 +318,10 @@ export function calcBottleStats(item) {
   const full = Number(item.fullWeightG) || 0;
   const start = Number(item.startingWeightG) || 0;
   const current = Number(item.currentWeightG) || start;
+  const abv = Number(item.abv) || 40;
 
   const pouredG = start > 0 && current > 0 ? Math.max(0, start - current) : 0;
+  const pouredMl = Math.round(gramsToLiquidMl(pouredG, abv));
   let remainingPct = null;
   let liquidRemainingG = null;
 
@@ -292,16 +334,21 @@ export function calcBottleStats(item) {
     liquidRemainingG = current;
   }
 
-  // Standard 1.5 fl oz pour ≈ 42.5 g of 40% ABV spirit
-  const poursRemaining = liquidRemainingG !== null ? Math.max(0, Math.floor(liquidRemainingG / 42.5)) : null;
+  const liquidRemainingMl = liquidRemainingG !== null ? Math.round(gramsToLiquidMl(liquidRemainingG, abv)) : null;
+  // Standard 1.5 fl oz pour ≈ 44.36 mL
+  const poursRemaining = liquidRemainingMl !== null ? Math.max(0, Math.floor(liquidRemainingMl / 44.36)) : null;
 
   return {
     startG: start,
     currentG: current,
+    startOz: gramsToOz(start),
+    currentOz: gramsToOz(current),
     pouredG,
     pouredOz: gramsToOz(pouredG),
+    pouredMl,
     remainingPct,
     liquidRemainingG,
+    liquidRemainingMl,
     poursRemaining,
   };
 }
@@ -398,9 +445,10 @@ export async function loadCsvFromDevice() {
 
 export function loadSettings() {
   const defaults = {
+    settingsVersion: 2,
     restaurantName: 'Halftime Hangout Inventory',
-    abcState: 'VA',
-    weightUnit: 'g',
+    abcState: 'NC',
+    weightUnit: 'oz',
     aiProvider: 'demo',
     aiApiKey: '',
     aiModel: 'gpt-4o-mini',
@@ -408,7 +456,17 @@ export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    if (!parsed.settingsVersion || parsed.settingsVersion < 2) {
+      return {
+        ...defaults,
+        ...parsed,
+        settingsVersion: 2,
+        abcState: 'NC',
+        weightUnit: 'oz',
+      };
+    }
+    return { ...defaults, ...parsed };
   } catch {
     return defaults;
   }

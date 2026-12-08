@@ -5,6 +5,7 @@
  */
 
 import { ALCOHOL_CATALOG, STATE_ABC_PORTALS, VENDOR_PORTALS } from '../data/catalog.js';
+import { gramsToOz, liquidDensityFromAbv } from './csvStore.js';
 
 function timeoutFetch(url, timeoutMs = 4500) {
   const controller = new AbortController();
@@ -21,11 +22,13 @@ async function queryOpenFoodFacts(query) {
     const product = Array.isArray(data?.products) ? data.products.find((p) => p.product_name) : null;
     if (!product) return null;
     return {
-      source: 'Open Food Facts (Live Web)',
+      source: 'Open Food Facts Weight & Spec DB (Live Web)',
       productName: product.product_name || '',
       brands: product.brands || '',
       code: product.code || '',
       quantity: product.quantity || '',
+      productQuantity: Number(product.product_quantity) || 0,
+      productQuantityUnit: product.product_quantity_unit || '',
       alcoholVal: product.nutriments?.alcohol_100g || product.nutriments?.alcohol || null,
       origins: product.origins || product.countries || '',
       url: product.url || `https://world.openfoodfacts.org/product/${product.code || ''}`,
@@ -64,7 +67,14 @@ export function getStateAbcPortal(stateCode) {
   return STATE_ABC_PORTALS.find((s) => s.code === stateCode) || STATE_ABC_PORTALS[0];
 }
 
-export async function researchAlcoholItem(item, stateCode = 'VA') {
+function estimateGlassTareG(bottleSizeMl = 750) {
+  if (bottleSizeMl >= 1700) return 860;
+  if (bottleSizeMl >= 950) return 540;
+  if (bottleSizeMl >= 700) return 525;
+  return Math.round(bottleSizeMl * 0.72);
+}
+
+export async function researchAlcoholItem(item, stateCode = 'NC') {
   const query = `${item.brand ? `${item.brand} ` : ''}${item.name || ''}`.trim();
   const qLower = query.toLowerCase();
   const statePortal = getStateAbcPortal(stateCode);
@@ -85,8 +95,19 @@ export async function researchAlcoholItem(item, stateCode = 'VA') {
     url: v.url(query),
   }));
 
+  const offMl =
+    offResult?.productQuantity && String(offResult.productQuantityUnit).toLowerCase() === 'ml'
+      ? offResult.productQuantity
+      : 0;
+  const bottleSizeMl = item.bottleSizeMl || catalogHit?.bottleSizeMl || offMl || 750;
+  const abv = item.abv || catalogHit?.abv || (offResult?.alcoholVal ? Number(offResult.alcoholVal) : 40);
+  const density = liquidDensityFromAbv(abv);
+  const tareWeightG = item.tareWeightG || catalogHit?.tareWeightG || estimateGlassTareG(bottleSizeMl);
+  const fullWeightG = item.fullWeightG || catalogHit?.fullWeightG || Math.round(tareWeightG + bottleSizeMl * density);
+
   const sources = [];
-  if (catalogHit) sources.push('Bar Reference Catalog (ABC & Tare Weights)');
+  if (catalogHit) sources.push('Bar Bottle Weight & ABC Catalog');
+  else sources.push(`ABV-Density Bottle Weight Model (${abv}% ABV)`);
   if (offResult) sources.push(offResult.source);
   if (wikiResult) sources.push(wikiResult.source);
   sources.push(`${statePortal.name} Direct Search`);
@@ -104,9 +125,18 @@ export async function researchAlcoholItem(item, stateCode = 'VA') {
     vendorLinks,
     sources,
     liveWebHit: Boolean(offResult || wikiResult),
+    weightSpecs: {
+      tareOz: gramsToOz(tareWeightG).toFixed(1),
+      fullOz: gramsToOz(fullWeightG).toFixed(1),
+      netLiquidOz: gramsToOz(fullWeightG - tareWeightG).toFixed(1),
+      bottleSizeMl,
+      weightSource: catalogHit
+        ? 'Verified brand glass tare + ABV density'
+        : `Estimated from ${bottleSizeMl} mL glass + ${abv}% ABV density`,
+    },
     externalUrls: [
-      { label: `${statePortal.name} Product Lookup`, url: abcSearchUrl },
-      ...(offResult?.url ? [{ label: 'Open Food Facts Record', url: offResult.url }] : []),
+      { label: `${statePortal.name} Price & Product List`, url: abcSearchUrl },
+      ...(offResult?.url ? [{ label: 'Open Food Facts Weight Record', url: offResult.url }] : []),
       ...(wikiResult?.url ? [{ label: `Wikipedia: ${wikiResult.title}`, url: wikiResult.url }] : []),
       ...vendorLinks.map((v) => ({ label: v.name, url: v.url })),
     ],
@@ -116,14 +146,14 @@ export async function researchAlcoholItem(item, stateCode = 'VA') {
       abcCode: item.abcCode || catalogHit?.abcCode || '',
       abcState: statePortal.code,
       abcUrl: abcSearchUrl,
-      vendor: item.vendor || catalogHit?.vendor || 'Verify Local Distributor',
-      wholesaleRange: item.wholesaleRange || catalogHit?.wholesaleRange || 'Check State ABC / Vendor Portal',
+      vendor: item.vendor || catalogHit?.vendor || `${statePortal.name} / Local Distributor`,
+      wholesaleRange: item.wholesaleRange || catalogHit?.wholesaleRange || 'Check State ABC Price List',
       spiritClass: item.spiritClass || catalogHit?.spiritClass || '',
       origin: item.origin || catalogHit?.origin || offResult?.origins || '',
-      bottleSizeMl: item.bottleSizeMl || catalogHit?.bottleSizeMl || 750,
-      abv: item.abv || catalogHit?.abv || (offResult?.alcoholVal ? Number(offResult.alcoholVal) : 0),
-      tareWeightG: item.tareWeightG || catalogHit?.tareWeightG || 520,
-      fullWeightG: item.fullWeightG || catalogHit?.fullWeightG || 1240,
+      bottleSizeMl,
+      abv,
+      tareWeightG,
+      fullWeightG,
       notes: extraNotes.join(' ') || item.notes || '',
     },
   };

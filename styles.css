@@ -365,6 +365,12 @@ body {
   color: var(--red);
 }
 
+.reset-chip-btn {
+  color: var(--red);
+  border-color: #fecaca;
+  background: #fff5f5;
+}
+
 .category-pills,
 .hint-pills {
   display: flex;
