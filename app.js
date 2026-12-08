@@ -1510,7 +1510,7 @@ async function init() {
   const localCsv = loadCsvTextFromLocalStorage();
   if (localCsv) {
     const parsed = csvToItems(localCsv);
-    state.items = parsed.length > 0 ? parsed : createStarterInventory();
+    state.items = parsed;
     state.lastCsvString = localCsv;
   } else {
     state.items = createStarterInventory();
