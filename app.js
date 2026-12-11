@@ -6,16 +6,19 @@ import {
   createStarterInventory,
 } from './data/catalog.js';
 import {
+  autoRolloverPreviousDay,
   calcBottleStats,
   csvToItems,
   formatWeight,
   gramsToLiquidMl,
   gramsToOz,
+  isBottleEmpty,
   itemsToCsv,
   loadCsvFromDevice,
   loadCsvTextFromLocalStorage,
   loadSettings,
   ozToGrams,
+  rolloverShiftInventory,
   saveCsvToDevice,
   saveSettings,
   weightLogsToCsv,
@@ -23,6 +26,11 @@ import {
 import { analyzeItemImage } from './utils/aiVision.js';
 import { researchAlcoholItem } from './utils/abcResearch.js';
 import { generateInventoryPdfBlob } from './utils/pdfExport.js';
+import {
+  createDeviceBarcodeDetector,
+  isBarcodeDetectorSupported,
+  lookupBarcodeOnline,
+} from './utils/barcodeLookup.js';
 
 const state = {
   items: [],
@@ -35,6 +43,7 @@ const state = {
   lastCsvString: '',
   lastSavedAt: null,
   cameraStream: null,
+  barcodeScanTimer: null,
   pendingScanResult: null,
 };
 
@@ -95,7 +104,9 @@ function updateCsvStatusUI() {
 
 function getFilteredItems() {
   const q = state.searchQuery.trim().toLowerCase();
+  const hideEmpty = Boolean(state.settings.hideEmptyBottles);
   return state.items.filter((item) => {
+    if (hideEmpty && isBottleEmpty(item)) return false;
     if (state.categoryFilter !== 'all' && item.category !== state.categoryFilter) return false;
     if (state.lowStockOnly && !(item.parLevel > 0 && item.quantity < item.parLevel)) return false;
     if (!q) return true;
@@ -135,6 +146,8 @@ function renderInventoryTab() {
 
   const lowBtn = document.getElementById('low-stock-filter-btn');
   lowBtn.classList.toggle('active', state.lowStockOnly);
+  const hideInvBtn = document.getElementById('hide-empty-inv-btn');
+  if (hideInvBtn) hideInvBtn.classList.toggle('active', Boolean(state.settings.hideEmptyBottles));
 
   const pillsContainer = document.getElementById('category-pills');
   const countByCat = (id) => (id === 'all' ? total : state.items.filter((i) => i.category === id).length);
@@ -151,14 +164,24 @@ function renderInventoryTab() {
 
   const listEl = document.getElementById('inventory-list');
   const filtered = getFilteredItems();
+  const hiddenEmptyCount = state.settings.hideEmptyBottles
+    ? state.items.filter((i) => isBottleEmpty(i)).length
+    : 0;
+  const hiddenBanner =
+    hiddenEmptyCount > 0
+      ? `<div class="empty-hidden-banner">
+           <span>${hiddenEmptyCount} empty bottle${hiddenEmptyCount === 1 ? '' : 's'} hidden</span>
+           <button type="button" class="mini-action-link" data-unhide-empty="true">Show All</button>
+         </div>`
+      : '';
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">No inventory items match this filter. Tap <strong>+</strong> or <strong>Scan AI</strong> to add items.</div>`;
+    listEl.innerHTML = `${hiddenBanner}<div class="empty-state">No inventory items match this filter. Tap <strong>+</strong> or <strong>Scan AI</strong> to add items.</div>`;
     return;
   }
 
   const wUnit = state.settings.weightUnit === 'mL' ? 'mL' : 'oz';
-  listEl.innerHTML = filtered
+  listEl.innerHTML = hiddenBanner + filtered
     .map((item) => {
       const cat = CATEGORIES[item.category] || CATEGORIES.alcohol;
       const isLow = item.parLevel > 0 && item.quantity < item.parLevel;
@@ -245,6 +268,10 @@ function renderScanControls() {
 }
 
 async function stopLiveCamera() {
+  if (state.barcodeScanTimer) {
+    clearInterval(state.barcodeScanTimer);
+    state.barcodeScanTimer = null;
+  }
   if (state.cameraStream) {
     state.cameraStream.getTracks().forEach((t) => t.stop());
     state.cameraStream = null;
@@ -254,11 +281,12 @@ async function stopLiveCamera() {
   document.getElementById('toggle-live-camera-btn').textContent = 'Live Camera';
 }
 
-async function startLiveCamera() {
+async function startLiveCamera(barcodeMode = false) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showToast('Live camera API unavailable here — use Take / Upload Photo or Samples.');
+    showToast('Live camera API unavailable here — use Photo Picker, Barcode Input, or Samples.');
     return;
   }
+  await stopLiveCamera();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } },
@@ -272,8 +300,55 @@ async function startLiveCamera() {
     document.getElementById('viewfinder-placeholder').classList.add('hidden');
     document.getElementById('snap-live-btn').classList.remove('hidden');
     document.getElementById('toggle-live-camera-btn').textContent = 'Stop Camera';
+
+    if (barcodeMode) {
+      const detector = await createDeviceBarcodeDetector();
+      if (!detector) {
+        showToast('Point camera & tap Snap Frame, or enter barcode below.');
+        return;
+      }
+      showToast('Scanning for barcode with onboard AI...');
+      state.barcodeScanTimer = setInterval(async () => {
+        if (!state.cameraStream || video.readyState < 2) return;
+        try {
+          const codes = await detector.detect(video);
+          const hit = Array.isArray(codes) && codes.find((c) => c.rawValue);
+          if (hit) {
+            const rawCode = hit.rawValue.trim();
+            await stopLiveCamera();
+            await runBarcodeLookup(rawCode);
+          }
+        } catch {
+          // Continue scanning next frame
+        }
+      }, 280);
+    }
   } catch (err) {
-    showToast('Camera permission denied or unavailable. Use Photo Picker or Samples.');
+    showToast('Camera permission denied or unavailable. Use Barcode Input or Samples.');
+  }
+}
+
+async function runBarcodeLookup(rawBarcode) {
+  const code = String(rawBarcode || '').trim();
+  if (!code) {
+    showToast('Enter or scan a barcode first.');
+    return;
+  }
+  const analyzing = document.getElementById('scan-analyzing');
+  analyzing.classList.remove('hidden');
+  try {
+    const res = await lookupBarcodeOnline(code, state.scanCategoryHint || 'alcohol');
+    state.pendingScanResult = { ...res, photoDataUrl: '' };
+    renderScanResultForm(state.pendingScanResult);
+    showToast(
+      res.foundOnline
+        ? `Found online: ${res.name}`
+        : `Barcode ${code} populated`
+    );
+  } catch (err) {
+    showToast(err.message || 'Barcode lookup failed.');
+  } finally {
+    analyzing.classList.add('hidden');
   }
 }
 
@@ -437,14 +512,14 @@ function renderScanResultForm(res) {
       category,
       name: String(fd.get('name') || '').trim(),
       brand: String(fd.get('brand') || '').trim(),
-      sku: '',
-      abcCode: '',
+      sku: res.sku || '',
+      abcCode: res.abcCode || '',
       abcState: category === 'alcohol' ? (state.settings.abcState || 'NC') : '',
-      abcUrl: '',
-      vendor: '',
-      wholesaleRange: '',
-      spiritClass: '',
-      origin: '',
+      abcUrl: res.sourceUrl || '',
+      vendor: res.vendor || '',
+      wholesaleRange: res.wholesaleRange || '',
+      spiritClass: res.spiritClass || '',
+      origin: res.origin || '',
       unit: String(fd.get('unit') || 'each').trim(),
       quantity: parseFloat(fd.get('quantity')) || 1,
       parLevel: parseFloat(fd.get('parLevel')) || 0,
@@ -502,15 +577,22 @@ function renderAlcoholTab() {
     btn.classList.toggle('active', btn.dataset.unit === wUnit);
   });
 
-  const alcoholItems = state.items.filter((i) => i.category === 'alcohol');
-  const totalPouredG = alcoholItems.reduce((sum, it) => sum + calcBottleStats(it).pouredG, 0);
-  const totalPouredMl = alcoholItems.reduce((sum, it) => sum + calcBottleStats(it).pouredMl, 0);
-  const totalWeighIns = alcoholItems.reduce((sum, it) => sum + (it.weightLogs?.length || 0), 0);
+  const hideAlcoholBtn = document.getElementById('hide-empty-alcohol-btn');
+  if (hideAlcoholBtn) hideAlcoholBtn.classList.toggle('active', Boolean(state.settings.hideEmptyBottles));
+
+  const allAlcohol = state.items.filter((i) => i.category === 'alcohol');
+  const alcoholItems = state.settings.hideEmptyBottles
+    ? allAlcohol.filter((i) => !isBottleEmpty(i))
+    : allAlcohol;
+  const hiddenCount = allAlcohol.length - alcoholItems.length;
+  const totalPouredG = allAlcohol.reduce((sum, it) => sum + calcBottleStats(it).pouredG, 0);
+  const totalPouredMl = allAlcohol.reduce((sum, it) => sum + calcBottleStats(it).pouredMl, 0);
+  const totalWeighIns = allAlcohol.reduce((sum, it) => sum + (it.weightLogs?.length || 0), 0);
 
   document.getElementById('alcohol-summary-strip').innerHTML = `
     <div class="stat-card">
       <div class="stat-value">${wUnit === 'mL' ? `${totalPouredMl} mL` : formatWeight(totalPouredG, 'oz')}</div>
-      <div class="stat-label">Used Today (${alcoholItems.length} SKUs)</div>
+      <div class="stat-label">Used Today (${alcoholItems.length}/${allAlcohol.length} SKUs)</div>
     </div>
     <div class="stat-card">
       <div class="stat-value">${totalWeighIns}</div>
@@ -518,13 +600,21 @@ function renderAlcoholTab() {
     </div>
   `;
 
+  const hiddenBanner =
+    hiddenCount > 0
+      ? `<div class="empty-hidden-banner">
+           <span>${hiddenCount} empty bottle${hiddenCount === 1 ? '' : 's'} hidden</span>
+           <button type="button" class="mini-action-link" data-unhide-empty="true">Show All</button>
+         </div>`
+      : '';
+
   const listEl = document.getElementById('alcohol-list');
   if (alcoholItems.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">No alcohol items yet. Add or scan a bottle to track starting weight (oz / mL) and intraday pours.</div>`;
+    listEl.innerHTML = `${hiddenBanner}<div class="empty-state">No alcohol bottles to show. Add or scan a bottle to track weights (oz / mL).</div>`;
     return;
   }
 
-  listEl.innerHTML = alcoholItems
+  listEl.innerHTML = hiddenBanner + alcoholItems
     .map((item) => {
       const stats = calcBottleStats(item);
       const pct = stats.remainingPct ?? 100;
@@ -541,6 +631,21 @@ function renderAlcoholTab() {
           : formatWeight(stats.currentG, 'oz', item.abv)
         : 'Not set';
       const usedDisp = wUnit === 'mL' ? `${stats.pouredMl} mL` : formatWeight(stats.pouredG, 'oz', item.abv);
+
+      let prevHtml = '';
+      if (item.prevDayWeightG > 0) {
+        const prevNetG = item.tareWeightG ? Math.max(0, item.prevDayWeightG - item.tareWeightG) : item.prevDayWeightG;
+        const prevMl = Math.round(gramsToLiquidMl(prevNetG, item.abv || 40));
+        const prevDate = item.prevDayTimestamp ? item.prevDayTimestamp.slice(5, 10) : '';
+        const prevLabel = `${item.prevDayLabel || 'Prev Shift'}${prevDate ? ` · ${prevDate}` : ''}`;
+        const canApplyPrev = Math.round(item.startingWeightG || 0) !== Math.round(item.prevDayWeightG);
+        prevHtml = `
+          <div class="prev-shift-pill">
+            <span><strong>Prev (${escapeHtml(prevLabel)}):</strong> ${formatWeight(item.prevDayWeightG, 'oz')} (~${prevMl} mL)</span>
+            ${canApplyPrev ? `<button type="button" class="mini-action-link" data-use-prev-id="${escapeHtml(item.id)}">Use as Start</button>` : ''}
+          </div>
+        `;
+      }
 
       return `
         <article class="alc-card">
@@ -559,6 +664,8 @@ function renderAlcoholTab() {
             ${item.vendor ? `<span class="info-chip">${escapeHtml(item.vendor)}</span>` : ''}
             ${item.wholesaleRange ? `<span class="info-chip">${escapeHtml(item.wholesaleRange)}</span>` : ''}
           </div>
+
+          ${prevHtml}
 
           <div class="bottle-bar-wrap">
             <div class="bottle-bar-labels">
@@ -627,6 +734,105 @@ function renderExportTab() {
   providerSel.value = state.settings.aiProvider || 'demo';
   document.getElementById('setting-ai-key').value = state.settings.aiApiKey || '';
   document.getElementById('api-key-group').classList.toggle('hidden', providerSel.value === 'demo');
+
+  // Email CSV automation UI
+  const emailInput = document.getElementById('setting-export-email');
+  if (emailInput) emailInput.value = state.settings.exportEmail || '';
+  const autoSendChk = document.getElementById('setting-auto-send-email');
+  if (autoSendChk) autoSendChk.checked = Boolean(state.settings.autoSendCsvEmail);
+  const webhookInput = document.getElementById('setting-email-webhook');
+  if (webhookInput) webhookInput.value = state.settings.emailWebhookUrl || '';
+
+  const armedBadge = document.getElementById('email-armed-badge');
+  const sendBtn = document.getElementById('send-csv-email-btn');
+  const hasEmail = Boolean(state.settings.exportEmail && state.settings.exportEmail.includes('@'));
+  if (armedBadge) {
+    armedBadge.classList.toggle('hidden', !(hasEmail && state.settings.autoSendCsvEmail));
+  }
+  if (sendBtn) {
+    sendBtn.textContent = hasEmail
+      ? `Send CSV to ${state.settings.exportEmail}`
+      : 'Send CSV to Email';
+  }
+}
+
+async function reloadSavedDataFromDevice() {
+  const loaded = await loadCsvFromDevice();
+  if (loaded.items && loaded.items.length > 0) {
+    state.items = loaded.items;
+    state.lastCsvString = loaded.csv;
+    state.lastSavedAt = new Date();
+    updateCsvStatusUI();
+    renderAllTabs();
+    showToast(`Reloaded ${loaded.items.length} saved items from device .csv`);
+  } else {
+    showToast('No saved .csv data found on device yet.');
+  }
+}
+
+async function sendCsvToConfiguredEmail(options = {}) {
+  const email = (state.settings.exportEmail || '').trim();
+  if (!email || !email.includes('@')) {
+    showToast('Enter and save a recipient email address first.');
+    const input = document.getElementById('setting-export-email');
+    if (input) input.focus();
+    return;
+  }
+
+  const { list, label } = getScopedExportItems();
+  const csvStr = itemsToCsv(list);
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const filename = `restaurant-inventory-${dateStr}.csv`;
+  const webhook = (state.settings.emailWebhookUrl || '').trim();
+
+  if (webhook) {
+    try {
+      const resp = await fetch(webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: email,
+          filename,
+          restaurant: state.settings.restaurantName,
+          scope: label,
+          itemCount: list.length,
+          csv: csvStr,
+          triggeredBy: options.triggeredBy || 'manual-button',
+          sentAt: new Date().toISOString(),
+        }),
+      });
+      if (!resp.ok) throw new Error(`Webhook HTTP ${resp.status}`);
+      showToast(`CSV sent automatically to ${email}`);
+      return;
+    } catch (err) {
+      showToast(`Webhook error (${err.message}); falling back to device Mail.`);
+    }
+  }
+
+  const csvFile = new File([csvStr], filename, { type: 'text/csv' });
+  if (navigator.canShare && navigator.canShare({ files: [csvFile] })) {
+    try {
+      await navigator.share({
+        title: `${state.settings.restaurantName} Inventory CSV (${dateStr})`,
+        text: `Inventory CSV (${list.length} items) for ${email}`,
+        files: [csvFile],
+      });
+      showToast(`Shared ${filename} for ${email}`);
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  // Fallback for desktop / browsers without file-share sheet: download CSV + open pre-addressed mailto
+  triggerBlobDownload(new Blob([csvStr], { type: 'text/csv;charset=utf-8' }), filename);
+  const subject = encodeURIComponent(`${state.settings.restaurantName} Inventory CSV (${dateStr})`);
+  const previewRows = csvStr.split('\r\n').slice(0, 12).join('\n');
+  const body = encodeURIComponent(
+    `Attached / downloaded file: ${filename} (${list.length} items, scope: ${label}).\n\nCSV Preview:\n${previewRows}`
+  );
+  window.location.href = `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
+  showToast(`Prepared CSV & email draft for ${email}`);
 }
 
 function getScopedExportItems() {
@@ -658,6 +864,13 @@ function openItemDetailModal(itemId) {
   const weightSection =
     item.category === 'alcohol'
       ? `
+      ${
+        item.prevDayWeightG > 0
+          ? `<div class="prev-shift-pill">
+               <span><strong>Prev (${escapeHtml(item.prevDayLabel || 'Prev Shift')}):</strong> ${formatWeight(item.prevDayWeightG, 'oz')} (~${Math.round(gramsToLiquidMl(item.tareWeightG ? Math.max(0, item.prevDayWeightG - item.tareWeightG) : item.prevDayWeightG, item.abv || 40))} mL)</span>
+             </div>`
+          : ''
+      }
       <div class="mt-12" style="padding-top:10px; border-top:1px solid var(--border);">
         <div class="card-header-row">
           <span class="small-label" style="margin:0;">Intraday Weight Entries (${logs.length})</span>
@@ -1195,18 +1408,9 @@ function openResetInventoryModal() {
   });
 
   document.getElementById('reset-shift-weights-btn').addEventListener('click', async () => {
-    const nowIso = new Date().toISOString();
-    state.items.forEach((item) => {
-      if (item.category === 'alcohol') {
-        const startG = item.startingWeightG || item.fullWeightG || item.currentWeightG || 0;
-        item.startingWeightG = startG;
-        item.currentWeightG = startG;
-        item.weightLogs = startG > 0 ? [{ id: `wl-rst-${Date.now()}`, timestamp: nowIso, weightG: startG, label: 'Opening Shift' }] : [];
-        item.updatedAt = nowIso;
-      }
-    });
+    state.items = rolloverShiftInventory(state.items, 'Opening Shift');
     closeModal();
-    await persistItems('Reset intraday alcohol weights to starting weights');
+    await persistItems('Saved previous shift weights & started new shift');
   });
 
   document.getElementById('reset-restore-samples-btn').addEventListener('click', async () => {
@@ -1286,6 +1490,12 @@ function bindEvents() {
     renderInventoryTab();
   });
 
+  document.getElementById('hide-empty-inv-btn').addEventListener('click', () => {
+    state.settings.hideEmptyBottles = !state.settings.hideEmptyBottles;
+    saveSettings(state.settings);
+    renderAllTabs();
+  });
+
   document.getElementById('inventory-reset-btn').addEventListener('click', openResetInventoryModal);
 
   document.getElementById('category-pills').addEventListener('click', (e) => {
@@ -1297,6 +1507,13 @@ function bindEvents() {
 
   // Inventory list delegation
   document.getElementById('inventory-list').addEventListener('click', async (e) => {
+    const unhideBtn = e.target.closest('[data-unhide-empty]');
+    if (unhideBtn) {
+      state.settings.hideEmptyBottles = false;
+      saveSettings(state.settings);
+      renderAllTabs();
+      return;
+    }
     const stepBtn = e.target.closest('[data-qty-delta]');
     if (stepBtn) {
       const item = state.items.find((i) => i.id === stepBtn.dataset.id);
@@ -1348,7 +1565,32 @@ function bindEvents() {
 
   document.getElementById('toggle-live-camera-btn').addEventListener('click', () => {
     if (state.cameraStream) stopLiveCamera();
-    else startLiveCamera();
+    else startLiveCamera(false);
+  });
+
+  document.getElementById('scan-barcode-cam-btn').addEventListener('click', () => {
+    if (state.cameraStream) stopLiveCamera();
+    else startLiveCamera(true);
+  });
+
+  document.getElementById('barcode-lookup-btn').addEventListener('click', () => {
+    const val = document.getElementById('barcode-manual-input').value;
+    runBarcodeLookup(val);
+  });
+
+  document.getElementById('barcode-manual-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runBarcodeLookup(e.target.value);
+    }
+  });
+
+  document.querySelectorAll('[data-test-barcode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = btn.dataset.testBarcode;
+      document.getElementById('barcode-manual-input').value = code;
+      runBarcodeLookup(code);
+    });
   });
 
   document.getElementById('snap-live-btn').addEventListener('click', () => {
@@ -1381,7 +1623,48 @@ function bindEvents() {
     renderAllTabs();
   });
 
-  document.getElementById('alcohol-list').addEventListener('click', (e) => {
+  document.getElementById('hide-empty-alcohol-btn').addEventListener('click', () => {
+    state.settings.hideEmptyBottles = !state.settings.hideEmptyBottles;
+    saveSettings(state.settings);
+    renderAllTabs();
+  });
+
+  document.getElementById('rollover-shift-btn').addEventListener('click', async () => {
+    state.items = rolloverShiftInventory(state.items, 'Opening Shift');
+    await persistItems('Saved shift leftovers & started next shift');
+    if (state.settings.autoSendCsvEmail && state.settings.exportEmail) {
+      await sendCsvToConfiguredEmail({ triggeredBy: 'shift-close' });
+    }
+  });
+
+  document.getElementById('alcohol-list').addEventListener('click', async (e) => {
+    const unhideBtn = e.target.closest('[data-unhide-empty]');
+    if (unhideBtn) {
+      state.settings.hideEmptyBottles = false;
+      saveSettings(state.settings);
+      renderAllTabs();
+      return;
+    }
+    const usePrevBtn = e.target.closest('[data-use-prev-id]');
+    if (usePrevBtn) {
+      const item = state.items.find((i) => i.id === usePrevBtn.dataset.usePrevId);
+      if (item && item.prevDayWeightG > 0) {
+        const nowIso = new Date().toISOString();
+        item.startingWeightG = item.prevDayWeightG;
+        item.currentWeightG = item.prevDayWeightG;
+        item.weightLogs = [
+          {
+            id: `wl-prev-${Date.now()}`,
+            timestamp: nowIso,
+            weightG: item.prevDayWeightG,
+            label: 'Carried Over from Prev Shift',
+          },
+        ];
+        item.updatedAt = nowIso;
+        await persistItems(`Set starting weight from previous shift for ${item.name}`);
+      }
+      return;
+    }
     const weighBtn = e.target.closest('[data-weigh-id]');
     if (weighBtn) {
       openLogWeightModal(weighBtn.dataset.weighId);
@@ -1440,7 +1723,43 @@ function bindEvents() {
     e.target.value = '';
   });
 
+  document.getElementById('reload-device-data-btn').addEventListener('click', reloadSavedDataFromDevice);
+
   document.getElementById('reset-demo-btn').addEventListener('click', openResetInventoryModal);
+
+  document.getElementById('save-email-btn').addEventListener('click', () => {
+    const email = document.getElementById('setting-export-email').value.trim();
+    if (!email || !email.includes('@')) {
+      showToast('Enter a valid email address.');
+      return;
+    }
+    state.settings.exportEmail = email;
+    state.settings.autoSendCsvEmail = document.getElementById('setting-auto-send-email').checked;
+    state.settings.emailWebhookUrl = document.getElementById('setting-email-webhook').value.trim();
+    saveSettings(state.settings);
+    renderExportTab();
+    showToast(`Saved CSV email: ${email}`);
+  });
+
+  document.getElementById('setting-auto-send-email').addEventListener('change', (e) => {
+    state.settings.exportEmail = document.getElementById('setting-export-email').value.trim();
+    state.settings.autoSendCsvEmail = e.target.checked;
+    state.settings.emailWebhookUrl = document.getElementById('setting-email-webhook').value.trim();
+    saveSettings(state.settings);
+    renderExportTab();
+    showToast(e.target.checked ? 'Auto-send CSV armed on shift close' : 'Auto-send CSV disabled');
+  });
+
+  document.getElementById('send-csv-email-btn').addEventListener('click', async () => {
+    const typedEmail = document.getElementById('setting-export-email').value.trim();
+    if (typedEmail) {
+      state.settings.exportEmail = typedEmail;
+      state.settings.emailWebhookUrl = document.getElementById('setting-email-webhook').value.trim();
+      saveSettings(state.settings);
+      renderExportTab();
+    }
+    await sendCsvToConfiguredEmail({ triggeredBy: 'manual-button' });
+  });
 
   document.getElementById('export-csv-btn').addEventListener('click', () => {
     const { list, scope } = getScopedExportItems();
@@ -1516,6 +1835,11 @@ async function init() {
     state.items = createStarterInventory();
     state.lastCsvString = itemsToCsv(state.items);
   }
+  const rolled = autoRolloverPreviousDay(state.items);
+  if (rolled.changed) {
+    state.items = rolled.items;
+    state.lastCsvString = itemsToCsv(state.items);
+  }
   state.lastSavedAt = new Date();
   updateCsvStatusUI();
   renderAllTabs();
@@ -1523,11 +1847,12 @@ async function init() {
   // Mirror / hydrate from IndexedDB in background without blocking initial paint
   const loaded = await loadCsvFromDevice();
   if (!localCsv && loaded.items && loaded.items.length > 0) {
-    state.items = loaded.items;
-    state.lastCsvString = loaded.csv;
+    const idbRolled = autoRolloverPreviousDay(loaded.items);
+    state.items = idbRolled.items;
+    state.lastCsvString = idbRolled.changed ? itemsToCsv(state.items) : loaded.csv;
     updateCsvStatusUI();
     renderAllTabs();
-  } else if (!localCsv) {
+  } else if (!localCsv || rolled.changed) {
     await saveCsvToDevice(state.items);
   }
 }

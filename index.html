@@ -74,6 +74,9 @@
                 <button id="low-stock-filter-btn" class="filter-chip-btn" type="button">
                   Low Stock
                 </button>
+                <button id="hide-empty-inv-btn" class="filter-chip-btn" type="button" title="Hide empty bottles">
+                  Hide Empty
+                </button>
                 <button id="inventory-reset-btn" class="filter-chip-btn reset-chip-btn" type="button" title="Reset Inventory">
                   Reset
                 </button>
@@ -128,9 +131,33 @@
                   <button id="toggle-live-camera-btn" class="btn btn-secondary" type="button">
                     Live Camera
                   </button>
+                  <button id="scan-barcode-cam-btn" class="btn btn-secondary" type="button">
+                    Scan Barcode
+                  </button>
                   <button id="snap-live-btn" class="btn btn-accent hidden" type="button">
                     Snap Frame
                   </button>
+                </div>
+
+                <div class="barcode-strip">
+                  <label class="small-label" for="barcode-manual-input">Barcode Lookup (Onboard AI + Internet Search)</label>
+                  <div class="barcode-input-row">
+                    <input
+                      id="barcode-manual-input"
+                      class="input-field"
+                      type="text"
+                      inputmode="numeric"
+                      placeholder="Scan or enter UPC / EAN barcode..."
+                    />
+                    <button id="barcode-lookup-btn" class="btn btn-primary" type="button">
+                      Lookup
+                    </button>
+                  </div>
+                  <div class="hint-pills" style="margin-top:6px; margin-bottom:0;">
+                    <button type="button" class="pill-btn" data-test-barcode="619947000013">UPC: Tito's</button>
+                    <button type="button" class="pill-btn" data-test-barcode="855410002109">UPC: Casamigos</button>
+                    <button type="button" class="pill-btn" data-test-barcode="080432500170">UPC: Jameson</button>
+                  </div>
                 </div>
 
                 <div class="samples-strip">
@@ -155,6 +182,15 @@
                 </div>
               </div>
 
+              <div class="alcohol-filter-bar">
+                <button id="hide-empty-alcohol-btn" class="filter-chip-btn" type="button">
+                  Hide Empty Bottles
+                </button>
+                <button id="rollover-shift-btn" class="btn btn-secondary btn-sm" type="button">
+                  Close Shift &amp; Save Prev
+                </button>
+              </div>
+
               <div id="alcohol-summary-strip" class="alcohol-summary-strip"></div>
               <div id="alcohol-list" class="alcohol-list"></div>
             </section>
@@ -175,10 +211,56 @@
                   <button id="save-csv-device-btn" class="btn btn-primary" type="button">Save .csv to Files</button>
                 </div>
                 <div class="btn-grid-2 mt-8">
+                  <button id="reload-device-data-btn" class="btn btn-outline" type="button">Reload Saved Data</button>
                   <label class="btn btn-outline" for="import-csv-input">Import .csv File</label>
                   <input id="import-csv-input" type="file" accept=".csv,text/csv" class="hidden" />
-                  <button id="reset-demo-btn" class="btn btn-outline-danger" type="button">Reset Inventory</button>
                 </div>
+                <button id="reset-demo-btn" class="btn btn-outline-danger btn-block mt-8" type="button">Reset Inventory</button>
+              </div>
+
+              <div class="panel-card">
+                <div class="card-header-row">
+                  <div>
+                    <h2 class="section-heading">Email CSV Automation</h2>
+                    <p class="section-sub">Program an email address to send your .csv inventory file</p>
+                  </div>
+                  <span id="email-armed-badge" class="ai-mode-badge hidden">Armed</span>
+                </div>
+
+                <div class="form-group mt-10">
+                  <label class="small-label" for="setting-export-email">Recipient Email Address</label>
+                  <div class="barcode-input-row">
+                    <input
+                      id="setting-export-email"
+                      class="input-field"
+                      type="email"
+                      placeholder="manager@restaurant.com"
+                      autocomplete="email"
+                    />
+                    <button id="save-email-btn" class="btn btn-secondary" type="button">Save</button>
+                  </div>
+                </div>
+
+                <label class="checkbox-row">
+                  <input id="setting-auto-send-email" type="checkbox" />
+                  <span>Auto-send CSV when closing / carrying over shift</span>
+                </label>
+
+                <details class="mt-8">
+                  <summary class="small-label" style="cursor:pointer;">Optional: Webhook URL for Silent Background Send</summary>
+                  <div class="form-group mt-8">
+                    <input
+                      id="setting-email-webhook"
+                      class="input-field"
+                      type="url"
+                      placeholder="https://your-webhook.example/send-csv"
+                    />
+                  </div>
+                </details>
+
+                <button id="send-csv-email-btn" class="btn btn-primary btn-block mt-10" type="button">
+                  Send CSV to Email
+                </button>
               </div>
 
               <div class="panel-card">

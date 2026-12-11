@@ -1117,6 +1117,75 @@ textarea.input-field {
   font-size: 13.5px;
 }
 
+/* Barcode, Shift Carryover & Email Automation */
+.barcode-strip {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.barcode-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.barcode-input-row .input-field {
+  flex: 1;
+}
+
+.alcohol-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.btn-sm {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.prev-shift-pill {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #0369a1;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.empty-hidden-banner {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
 /* Toast */
 .toast {
   position: fixed;

@@ -32,6 +32,9 @@ export const CSV_HEADERS = [
   'full_weight_oz',
   'starting_weight_oz',
   'current_weight_oz',
+  'prev_day_weight_oz',
+  'prev_day_label',
+  'prev_day_timestamp',
   'weight_logs',
   'notes',
   'research_verified',
@@ -114,6 +117,9 @@ export function itemsToCsv(items) {
       toOzCell(item.fullWeightG),
       toOzCell(item.startingWeightG),
       toOzCell(item.currentWeightG),
+      toOzCell(item.prevDayWeightG),
+      item.prevDayLabel || '',
+      item.prevDayTimestamp || '',
       serializeWeightLogs(item.weightLogs),
       item.notes || '',
       item.researchVerified ? 'true' : 'false',
@@ -207,6 +213,7 @@ export function csvToItems(csvText) {
 
     const startingWeightG = numWeight(r, 'starting_weight_oz', 'starting_weight_g', 0);
     const currentWeightG = numWeight(r, 'current_weight_oz', 'current_weight_g', startingWeightG);
+    const prevDayWeightG = numWeight(r, 'prev_day_weight_oz', 'prev_day_weight_g', 0);
     const tareWeightG = numWeight(r, 'tare_weight_oz', 'tare_weight_g', 0);
     const fullWeightG = numWeight(r, 'full_weight_oz', 'full_weight_g', 0);
     let weightLogs = parseWeightLogs(get(r, 'weight_logs', ''));
@@ -244,6 +251,9 @@ export function csvToItems(csvText) {
       fullWeightG,
       startingWeightG,
       currentWeightG,
+      prevDayWeightG,
+      prevDayLabel: get(r, 'prev_day_label', ''),
+      prevDayTimestamp: get(r, 'prev_day_timestamp', ''),
       weightLogs,
       notes: get(r, 'notes', ''),
       researchVerified: get(r, 'research_verified', '') === 'true',
@@ -353,6 +363,72 @@ export function calcBottleStats(item) {
   };
 }
 
+export function isBottleEmpty(item) {
+  if (!item || item.category !== 'alcohol') return false;
+  if (Number(item.quantity) <= 0 && (!item.currentWeightG || item.currentWeightG <= (item.tareWeightG || 0) + 5)) {
+    return true;
+  }
+  const stats = calcBottleStats(item);
+  if (stats.remainingPct !== null && stats.remainingPct <= 0) return true;
+  if (item.tareWeightG > 0 && item.currentWeightG > 0 && item.currentWeightG <= item.tareWeightG + 5) return true;
+  return false;
+}
+
+export function rolloverShiftInventory(items, nextShiftLabel = 'Opening Shift') {
+  const nowIso = new Date().toISOString();
+  return items.map((item) => {
+    if (item.category !== 'alcohol') return item;
+    const logs = Array.isArray(item.weightLogs) ? item.weightLogs : [];
+    const lastLog = logs.length > 0 ? logs[logs.length - 1] : null;
+    const carryG = item.currentWeightG || lastLog?.weightG || item.startingWeightG || 0;
+    return {
+      ...item,
+      prevDayWeightG: carryG,
+      prevDayLabel: lastLog?.label || item.prevDayLabel || 'Previous Shift',
+      prevDayTimestamp: lastLog?.timestamp || item.updatedAt || nowIso,
+      startingWeightG: carryG,
+      currentWeightG: carryG,
+      weightLogs:
+        carryG > 0
+          ? [{ id: `wl-carry-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, timestamp: nowIso, weightG: carryG, label: nextShiftLabel }]
+          : [],
+      updatedAt: nowIso,
+    };
+  });
+}
+
+export function autoRolloverPreviousDay(items) {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  let changed = false;
+  const updated = items.map((item) => {
+    if (item.category !== 'alcohol') return item;
+    const logs = Array.isArray(item.weightLogs) ? item.weightLogs : [];
+    const lastLog = logs.length > 0 ? logs[logs.length - 1] : null;
+    const lastDate = (lastLog?.timestamp || item.updatedAt || '').slice(0, 10);
+    if (lastDate && lastDate < todayStr && item.currentWeightG > 0) {
+      changed = true;
+      const carryG = item.currentWeightG;
+      return {
+        ...item,
+        prevDayWeightG: carryG,
+        prevDayLabel: lastLog?.label || 'Previous Day Shift',
+        prevDayTimestamp: lastLog?.timestamp || item.updatedAt,
+        startingWeightG: carryG,
+        weightLogs: [
+          {
+            id: `wl-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            weightG: carryG,
+            label: 'Carried Over (New Day)',
+          },
+        ],
+      };
+    }
+    return item;
+  });
+  return { items: updated, changed };
+}
+
 function openCsvDb() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -445,10 +521,14 @@ export async function loadCsvFromDevice() {
 
 export function loadSettings() {
   const defaults = {
-    settingsVersion: 2,
+    settingsVersion: 3,
     restaurantName: 'Halftime Hangout Inventory',
     abcState: 'NC',
     weightUnit: 'oz',
+    hideEmptyBottles: false,
+    exportEmail: '',
+    autoSendCsvEmail: false,
+    emailWebhookUrl: '',
     aiProvider: 'demo',
     aiApiKey: '',
     aiModel: 'gpt-4o-mini',
@@ -461,12 +541,12 @@ export function loadSettings() {
       return {
         ...defaults,
         ...parsed,
-        settingsVersion: 2,
+        settingsVersion: 3,
         abcState: 'NC',
         weightUnit: 'oz',
       };
     }
-    return { ...defaults, ...parsed };
+    return { ...defaults, ...parsed, settingsVersion: 3 };
   } catch {
     return defaults;
   }

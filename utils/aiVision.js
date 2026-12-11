@@ -4,12 +4,14 @@
  */
 
 import { ALCOHOL_CATALOG, CATEGORIES, SAMPLE_SCAN_PHOTOS } from '../data/catalog.js';
+import { detectBarcodeFromImageUrl, lookupBarcodeOnline } from './barcodeLookup.js';
 
 const SYSTEM_PROMPT = `You are a restaurant inventory AI assistant. Analyze the photo and identify the restaurant inventory item.
 Return ONLY valid JSON with these keys:
 {
   "name": "specific product name",
   "brand": "brand or manufacturer if visible, else empty string",
+  "barcode": "UPC or EAN barcode digits if visible on label, else empty string",
   "category": "one of: alcohol, produce, cleaning, stationery",
   "unit": "appropriate unit such as oz, mL, bottle, case, pack, roll, each",
   "quantity": 1,
@@ -61,6 +63,7 @@ function normalizeAiResult(raw, modeLabel) {
   return {
     name: String(raw.name || 'Scanned Item').trim(),
     brand: String(raw.brand || '').trim(),
+    sku: String(raw.sku || raw.barcode || '').trim(),
     category: cat,
     unit: String(raw.unit || catMeta.defaultUnit).trim(),
     quantity: Math.max(1, Number(raw.quantity) || 1),
@@ -292,14 +295,45 @@ async function analyzeOnDeviceSmartAssist(imageDataUrl, { sampleId, fileName, ca
 }
 
 export async function analyzeItemImage(imageDataUrl, settings, context = {}) {
+  // First try onboard device BarcodeDetector on real photos
+  if (!context.sampleId) {
+    const detectedBarcode = await detectBarcodeFromImageUrl(imageDataUrl);
+    if (detectedBarcode?.rawValue) {
+      const internetLookup = await lookupBarcodeOnline(
+        detectedBarcode.rawValue,
+        context.categoryHint || 'alcohol'
+      );
+      if (internetLookup) {
+        return {
+          ...internetLookup,
+          mode: `Onboard Barcode AI (${detectedBarcode.rawValue}) + ${internetLookup.mode}`,
+        };
+      }
+    }
+  }
+
   const provider = settings?.aiProvider || 'demo';
   const hasKey = Boolean(settings?.aiApiKey && settings.aiApiKey.trim().length > 8);
 
   if (provider === 'openai' && hasKey && !context.sampleId) {
-    return analyzeWithOpenAI(imageDataUrl, settings, context.categoryHint);
+    const aiRes = await analyzeWithOpenAI(imageDataUrl, settings, context.categoryHint);
+    if (aiRes.sku) {
+      const online = await lookupBarcodeOnline(aiRes.sku, aiRes.category);
+      if (online.foundOnline) {
+        return { ...aiRes, name: online.name, brand: online.brand || aiRes.brand, mode: `OpenAI Vision + ${online.mode}` };
+      }
+    }
+    return aiRes;
   }
   if (provider === 'gemini' && hasKey && !context.sampleId) {
-    return analyzeWithGemini(imageDataUrl, settings, context.categoryHint);
+    const aiRes = await analyzeWithGemini(imageDataUrl, settings, context.categoryHint);
+    if (aiRes.sku) {
+      const online = await lookupBarcodeOnline(aiRes.sku, aiRes.category);
+      if (online.foundOnline) {
+        return { ...aiRes, name: online.name, brand: online.brand || aiRes.brand, mode: `Gemini Vision + ${online.mode}` };
+      }
+    }
+    return aiRes;
   }
 
   return analyzeOnDeviceSmartAssist(imageDataUrl, context);

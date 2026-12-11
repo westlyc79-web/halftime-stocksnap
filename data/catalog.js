@@ -503,7 +503,10 @@ export const SAMPLE_SCAN_PHOTOS = [
 ];
 
 export function createStarterInventory() {
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
+  const yClose = `${yesterday}T23:30:00.000Z`;
   const t09 = `${today}T09:00:00.000Z`;
   const t14 = `${today}T14:15:00.000Z`;
   const t18 = `${today}T18:30:00.000Z`;
@@ -532,6 +535,9 @@ export function createStarterInventory() {
       fullWeightG: 1490,
       startingWeightG: 1380,
       currentWeightG: 1125,
+      prevDayWeightG: 1380,
+      prevDayLabel: 'Closing Shift',
+      prevDayTimestamp: yClose,
       weightLogs: [
         { id: 'wl-1', timestamp: t09, weightG: 1380, label: 'Opening Shift' },
         { id: 'wl-2', timestamp: t14, weightG: 1265, label: 'Post-Lunch Check' },
@@ -565,6 +571,9 @@ export function createStarterInventory() {
       fullWeightG: 1328,
       startingWeightG: 1210,
       currentWeightG: 1042,
+      prevDayWeightG: 1210,
+      prevDayLabel: 'Closing Shift',
+      prevDayTimestamp: yClose,
       weightLogs: [
         { id: 'wl-4', timestamp: t09, weightG: 1210, label: 'Opening Shift' },
         { id: 'wl-5', timestamp: t18, weightG: 1042, label: 'Happy Hour Count' },
@@ -597,6 +606,9 @@ export function createStarterInventory() {
       fullWeightG: 1230,
       startingWeightG: 940,
       currentWeightG: 865,
+      prevDayWeightG: 940,
+      prevDayLabel: 'Closing Shift',
+      prevDayTimestamp: yClose,
       weightLogs: [
         { id: 'wl-6', timestamp: t09, weightG: 940, label: 'Opening Shift' },
         { id: 'wl-7', timestamp: t14, weightG: 865, label: 'Mid-Day Weigh' },
@@ -605,6 +617,41 @@ export function createStarterInventory() {
       photoDataUrl: '',
       researchVerified: true,
       updatedAt: t14,
+    },
+    {
+      id: 'itm-alc-4',
+      category: 'alcohol',
+      name: "Hendrick's Gin",
+      brand: "Hendrick's",
+      sku: '083664990436',
+      abcCode: '028625',
+      abcState: 'NC',
+      abcUrl: 'https://abc2.nc.gov/Pricing/PriceList?search=Hendrick%27s+Gin',
+      vendor: 'NC ABC / William Grant & Sons',
+      wholesaleRange: '$31.00 – $35.00 / 750mL',
+      spiritClass: 'Scottish Dry Gin',
+      origin: 'Girvan, Scotland',
+      unit: 'bottle',
+      quantity: 0,
+      parLevel: 2,
+      location: 'Main Bar - Gin Rail',
+      bottleSizeMl: 750,
+      abv: 44.0,
+      tareWeightG: 560,
+      fullWeightG: 1268,
+      startingWeightG: 650,
+      currentWeightG: 560,
+      prevDayWeightG: 650,
+      prevDayLabel: 'Closing Shift',
+      prevDayTimestamp: yClose,
+      weightLogs: [
+        { id: 'wl-8', timestamp: t09, weightG: 650, label: 'Opening Shift' },
+        { id: 'wl-9', timestamp: t18, weightG: 560, label: 'Killed Bottle (Empty)' },
+      ],
+      notes: 'Bottle emptied during service — ready for recycle bin.',
+      photoDataUrl: '',
+      researchVerified: true,
+      updatedAt: t18,
     },
     {
       id: 'itm-prd-1',
